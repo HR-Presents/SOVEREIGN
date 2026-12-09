@@ -208,7 +208,7 @@ class ContextMemory(MemoryStore):
         allowed_categories = {
             "desktop", "desktop_workflow", "research",
             "research_workflow", "browser",
-            "document", "engineering"
+            "document", "engineering", "autonomous_task"
         }
 
         allowed_outcomes = {

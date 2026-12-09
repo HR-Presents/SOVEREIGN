@@ -343,34 +343,28 @@ class Sovereign:
 
             return True
 
-        from sovereign.agent.orchestrator import TaskOrchestrator
+        from sovereign.agent.runtime import (
+            execute_scoped,
+            summarize_result,
+        )
 
-        if TaskOrchestrator.plan(message) is not None:
+        result = execute_scoped(self, message)
+
+        if result is not None:
             import json
 
-            result = TaskOrchestrator().run(message)
+            status = result["status"]
 
             record_outcome(
                 self,
-                "desktop_workflow",
-                result["status"],
-                result["status"] == "completed"
+                "autonomous_task",
+                status,
+                status == "completed",
             )
 
-            print(json.dumps(result, indent=2))
+            print(json.dumps(result, indent=2, ensure_ascii=True))
 
-            completed = result["completed_steps"]
-            total = result["planned_steps"]
-
-            if result["status"] == "completed":
-                self.announce(
-                    f"Workflow complete. All {total} steps verified."
-                )
-            else:
-                self.announce(
-                    f"Workflow stopped. {completed} of {total} "
-                    f"steps verified. Status: {result['status']}."
-                )
+            self.announce(summarize_result(result))
 
             return True
 
@@ -653,6 +647,16 @@ class Sovereign:
 
         if document_task is not None:
 
+            if message.casefold().lstrip().startswith(
+                ("write exactly ", "please write exactly ")
+            ):
+                self.announce(
+                    "I could not establish an exact authorized "
+                    "scope for that document instruction."
+                )
+                return True
+
+
             from sovereign.agent.executor import AutonomousAgent
             from uuid import uuid4
             import json
@@ -731,100 +735,6 @@ class Sovereign:
             else:
                 self.announce(
                     "The operation was attempted, but verification failed."
-                )
-
-            return True
-
-        from sovereign.agent.policy import parse_desktop_command
-
-        desktop_command = parse_desktop_command(message)
-
-        if desktop_command is not None:
-
-            from sovereign.desktop.service import DesktopService
-            from datetime import datetime
-            from uuid import uuid4
-            import json
-
-            operation, app = desktop_command
-            task_id = uuid4().hex
-
-            audit_path = (
-                settings.log_directory
-                / "desktop_audit.jsonl"
-            )
-
-            audit_path.parent.mkdir(
-                parents=True, exist_ok=True
-            )
-
-            def audit(event, **details):
-                record = {
-                    "timestamp": datetime.now().astimezone().isoformat(),
-                    "task_id": task_id,
-                    "event": event,
-                    "application": app,
-                    "operation": operation,
-                    **details
-                }
-
-                with audit_path.open(
-                    "a", encoding="utf-8"
-                ) as file:
-                    file.write(json.dumps(record) + "\n")
-
-            print(
-                "[DESKTOP] Executing routine operation...",
-                flush=True
-            )
-
-            audit("action_started")
-
-            try:
-                result = DesktopService().execute(message)
-            except Exception as error:
-                record_outcome(self, "desktop", "failed")
-
-                audit(
-                    "action_failed",
-                    error=str(error)
-                )
-
-                self.announce(
-                    f"I could not {operation} {app}. "
-                    f"{error}"
-                )
-
-                return True
-
-            record_outcome(
-                self,
-                "desktop",
-                "completed" if result.get("window_verified") is True
-                else "unverified",
-                result.get("window_verified") is True
-            )
-
-            audit("action_result", evidence=result)
-
-            print(json.dumps(result, indent=2))
-
-            if result.get("window_verified"):
-
-                responses = {
-                    "open": f"{app} is open.",
-                    "focus": f"{app} is now in focus.",
-                    "minimize": f"{app} is minimized.",
-                    "maximize": f"{app} is maximized.",
-                    "restore": f"{app} is restored."
-                }
-
-                self.announce(responses[operation])
-
-            else:
-                self.announce(
-                    f"I attempted to {operation} {app}, "
-                    "but could not verify the result."
                 )
 
             return True
