@@ -1,7 +1,8 @@
-﻿import json
+import json
 import urllib.request
 
 from sovereign.config import settings
+from sovereign.intelligence.client_policy import apply_client_policy
 
 
 PLAN_SCHEMA = {
@@ -74,6 +75,8 @@ class TaskPlanner:
                 "num_predict": 256,
             },
         }
+
+        payload = apply_client_policy(payload, 'planning')
 
         request = urllib.request.Request(
             f"{settings.ollama_url}/api/chat",

@@ -3,6 +3,7 @@ import re
 import urllib.request
 
 from sovereign.config import settings
+from sovereign.intelligence.client_policy import apply_client_policy
 from sovereign.browser.policy import BrowserPolicy
 
 
@@ -161,6 +162,8 @@ class ResearchEngine:
                 "num_predict": 1536
             }
         }
+
+        payload = apply_client_policy(payload, 'research')
 
         request = urllib.request.Request(
             f"{settings.ollama_url}/api/chat",

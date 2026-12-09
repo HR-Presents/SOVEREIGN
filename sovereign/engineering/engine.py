@@ -6,6 +6,7 @@ import re
 import urllib.request
 
 from sovereign.config import settings
+from sovereign.intelligence.client_policy import apply_client_policy
 
 
 class EngineeringEngine:
@@ -165,6 +166,8 @@ class EngineeringEngine:
                 "num_predict": 3072
             }
         }
+
+        payload = apply_client_policy(payload, 'engineering')
 
         request = urllib.request.Request(
             f"{settings.ollama_url}/api/chat",

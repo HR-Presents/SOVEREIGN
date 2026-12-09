@@ -3,6 +3,7 @@ import urllib.request
 from collections.abc import Iterator
 
 from sovereign.config import settings
+from sovereign.intelligence.client_policy import apply_client_policy
 
 
 SYSTEM_PROMPT = """
@@ -26,7 +27,7 @@ CAPABILITY BOUNDARIES:
 - Conversation responses do not directly execute actions.
 - A separate controller handles supported desktop commands.
 - Arbitrary shell commands are not supported.
-- Internet browsing is not implemented.
+- Browser navigation and research use separate supported commands.
 - Existing files and documents must not be overwritten.
 - Never claim that an action occurred based on conversation alone.
 - You cannot inspect runtime configuration.
@@ -85,6 +86,8 @@ class IntelligenceEngine:
                 "num_predict": settings.llm_max_tokens,
             },
         }
+
+        payload = apply_client_policy(payload, 'conversation')
 
         request = urllib.request.Request(
             f"{settings.ollama_url}/api/chat",

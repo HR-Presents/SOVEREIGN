@@ -2,6 +2,7 @@ import json
 import urllib.request
 
 from sovereign.config import settings
+from sovereign.intelligence.client_policy import apply_client_policy
 
 
 class DocumentIntelligence:
@@ -50,6 +51,8 @@ class DocumentIntelligence:
                 "num_predict": 1536
             }
         }
+
+        payload = apply_client_policy(payload, 'documents')
 
         request = urllib.request.Request(
             f"{settings.ollama_url}/api/chat",
