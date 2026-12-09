@@ -1,0 +1,133 @@
+﻿import json
+import urllib.request
+
+from sovereign.config import settings
+
+
+PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "steps": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "tool": {"type": "string"},
+                    "arguments": {"type": "object"},
+                },
+                "required": ["tool", "arguments"],
+                "additionalProperties": False,
+            },
+        },
+        "reason": {"type": "string"},
+    },
+    "required": ["steps", "reason"],
+    "additionalProperties": False,
+}
+
+
+class TaskPlanner:
+
+    def __init__(self, registry):
+        self.registry = registry
+
+        self.opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({})
+        )
+
+    def plan(self, instruction):
+
+        if not instruction.strip():
+            raise ValueError("Empty instruction.")
+
+        if len(instruction) > 2000:
+            raise ValueError("Instruction too long.")
+
+        prompt = (
+            "You are the SOVEREIGN task planner. "
+            "Return a JSON plan using only registered tools. "
+            "Use at most five steps. "
+            "Never invent tools or execution results. "
+            "Never perform an action that was not requested. "
+            "If the task is unsupported, ambiguous, "
+            "conditional, or negated, return empty steps. "
+            "Arguments must be strings. "
+            "Use lowercase application names. "
+            "Available tools:\n"
+            + json.dumps(self.registry.describe())
+        )
+
+        payload = {
+            "model": settings.llm_model,
+            "stream": False,
+            "think": False,
+            "format": PLAN_SCHEMA,
+            "keep_alive": "10m",
+            "messages": [
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": instruction},
+            ],
+            "options": {
+                "temperature": 0,
+                "num_ctx": settings.llm_context,
+                "num_predict": 256,
+            },
+        }
+
+        request = urllib.request.Request(
+            f"{settings.ollama_url}/api/chat",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+
+        with self.opener.open(
+            request,
+            timeout=settings.llm_timeout,
+        ) as response:
+
+            result = json.load(response)
+
+        if result.get("error"):
+            raise RuntimeError(result["error"])
+
+        content = result["message"]["content"]
+
+        plan = json.loads(content)
+
+        self.validate(plan)
+
+        return plan
+
+    def validate(self, plan):
+
+        if not isinstance(plan, dict):
+            raise ValueError("Invalid plan.")
+
+        if set(plan) != {"steps", "reason"}:
+            raise ValueError("Unexpected plan fields.")
+
+        if not isinstance(plan["reason"], str):
+            raise ValueError("Invalid reason.")
+
+        steps = plan["steps"]
+
+        if not isinstance(steps, list) or len(steps) > 5:
+            raise ValueError("Invalid step count.")
+
+        for step in steps:
+
+            if not isinstance(step, dict):
+                raise ValueError("Invalid step.")
+
+            if set(step) != {"tool", "arguments"}:
+                raise ValueError("Unexpected step fields.")
+
+            if not isinstance(step["tool"], str):
+                raise ValueError("Invalid tool name.")
+
+            self.registry.validate(
+                step["tool"],
+                step["arguments"],
+            )
