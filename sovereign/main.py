@@ -249,6 +249,44 @@ class Sovereign:
             parse_research_command
         )
 
+        from sovereign.agent.research_workflow import (
+            ResearchWorkflow,
+            parse_research_workflow,
+        )
+
+        workflow_task = parse_research_workflow(message)
+
+        if workflow_task is not None:
+            import json
+
+            if not hasattr(self, "browser"):
+                self.browser = BrowserService()
+
+            result = ResearchWorkflow(
+                ResearchEngine(self.browser.engine)
+            ).run(workflow_task)
+
+            print(json.dumps(result, indent=2, ensure_ascii=True))
+
+            if result["status"] == "completed":
+                self.announce(
+                    "Research workflow complete. "
+                    "The report is saved locally and its "
+                    "content is verified in Notepad."
+                )
+            elif result.get("saved_path"):
+                self.announce(
+                    "The report was saved, but the remaining "
+                    "workflow could not be completed."
+                )
+            else:
+                self.announce(
+                    "The research workflow stopped before "
+                    "a verified report was saved."
+                )
+
+            return True
+
         research_command = parse_research_command(message)
 
         if research_command is not None:

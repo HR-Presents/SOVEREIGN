@@ -4,7 +4,7 @@ LIMITS = {
     "conversation": (2048, 192),
     "planning": (2048, 256),
     "documents": (4096, 1536),
-    "research": (16384, 1536),
+    "research": (4096, 128),
     "engineering": (8192, 3072),
 }
 
