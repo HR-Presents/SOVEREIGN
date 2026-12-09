@@ -145,7 +145,7 @@ class Sovereign:
             print("Listening: Dynamic speech detection")
             print("Intelligence provider: Local Ollama")
             print("Computer control: Authorized desktop operations")
-            print("Internet research: Not implemented")
+            print("Internet research: Source-based local analysis")
             print("Persistent memory: Not implemented")
             print(
                 f"Conversation messages: "
@@ -214,6 +214,165 @@ class Sovereign:
                 )
 
                 return True
+
+        from sovereign.browser.service import (
+            parse_browser_command,
+            BrowserService
+        )
+
+        from sovereign.browser.research import (
+            ResearchEngine,
+            parse_research_command
+        )
+
+        research_command = parse_research_command(message)
+
+        if research_command is not None:
+
+            import json
+
+            if not hasattr(self, "browser"):
+                self.browser = BrowserService()
+
+            question, urls = research_command
+
+            try:
+
+                result = ResearchEngine(
+                    self.browser.engine
+                ).run(question, urls)
+
+                print(json.dumps(
+                    result,
+                    indent=2,
+                    ensure_ascii=True
+                ))
+
+                if result["status"] == "evidence_available":
+
+                    count = len(result["findings"])
+
+                    self.announce(
+                        f"Research complete. "
+                        f"I found {count} findings with "
+                        "matching source quotations. "
+                        "The evidence is displayed in the terminal."
+                    )
+
+                else:
+                    self.announce(
+                        "I could not establish sufficient "
+                        "evidence for this research."
+                    )
+
+            except Exception as error:
+
+                print(f"[RESEARCH ERROR] {error}")
+
+                self.announce(
+                    "The research operation could not be completed."
+                )
+
+            return True
+
+        browser_command = parse_browser_command(message)
+
+        if browser_command is not None:
+
+            import json
+
+            if not hasattr(self, "browser"):
+                self.browser = BrowserService()
+
+            try:
+
+                result = self.browser.execute(browser_command)
+
+                print(json.dumps({
+                    key: value
+                    for key, value in result.items()
+                    if key not in {"text", "links"}
+                }, indent=2))
+
+                if result.get("closed"):
+                    self.announce("Browser closed.")
+
+                else:
+
+                    print("\\n=== PAGE CONTENT ===")
+                    print(result.get("text", "")[:4000])
+
+                    print("\\n=== DISCOVERED LINKS ===")
+
+                    for link in result.get("links", [])[:15]:
+                        print(link["text"], link["url"])
+
+                    if result.get("content_available"):
+                        self.announce(
+                            "Page loaded. Readable content is available."
+                        )
+                    else:
+                        self.announce(
+                            "The page has no readable content."
+                        )
+
+            except Exception as error:
+
+                print(f"[BROWSER ERROR] {error}")
+
+                self.announce(
+                    "The browser operation could not be completed."
+                )
+
+            return True
+
+        from sovereign.engineering.engine import (
+            EngineeringEngine,
+            parse_engineering_command
+        )
+
+        engineering_command = parse_engineering_command(
+            message
+        )
+
+        if engineering_command is not None:
+
+            import json
+
+            instruction, filename = engineering_command
+
+            try:
+
+                result = EngineeringEngine().create(
+                    instruction,
+                    filename
+                )
+
+                print(json.dumps(result, indent=2))
+
+                if result["file_verified"]:
+
+                    self.announce(
+                        "Python source created and syntax "
+                        "validated. The program has not "
+                        "been executed."
+                    )
+
+                else:
+
+                    self.announce(
+                        "Source creation could not be verified."
+                    )
+
+            except Exception as error:
+
+                print(f"[ENGINEERING ERROR] {error}")
+
+                self.announce(
+                    "The programming task could not be completed."
+                )
+
+            return True
 
         from sovereign.agent.document_tasks import (
             parse_document_task,
@@ -471,7 +630,12 @@ class Sovereign:
 
         finally:
 
-            self.synthesis.stop()
+            try:
+                if hasattr(self, "browser"):
+                    self.browser.engine.close()
+            finally:
+                self.synthesis.stop()
+
             print("\nSOVEREIGN offline.")
 
 
