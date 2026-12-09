@@ -138,6 +138,7 @@ class TaskOrchestrator:
                     "command": step["command"],
                     "status": "failed",
                     "error_type": type(error).__name__,
+                    "error_message": str(error)[:500],
                 }
 
             results.append(record)
