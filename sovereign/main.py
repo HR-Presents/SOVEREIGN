@@ -1,5 +1,10 @@
 from time import perf_counter
 
+from sovereign.memory.runtime import (
+    record_outcome,
+    spoken_memory_response,
+)
+
 from sovereign.config import settings
 from sovereign.commands import Command, CommandRouter
 from sovereign.uncertainty import UncertaintyDetector
@@ -146,7 +151,7 @@ class Sovereign:
             print("Intelligence provider: Local Ollama")
             print("Computer control: Authorized desktop operations")
             print("Internet research: Source-based local analysis")
-            print("Persistent memory: Not implemented")
+            print("Persistent memory: Local SQLite")
             print(
                 f"Conversation messages: "
                 f"{len(self.intelligence.history)}"
@@ -215,12 +220,113 @@ class Sovereign:
 
                 return True
 
+        memory_control = message.casefold().strip().rstrip(".!?")
+
+        if memory_control in {
+            "enable conversation history",
+            "disable conversation history",
+            "show task history",
+            "clear task history",
+            "memory status",
+        }:
+
+            import json
+            from sovereign.memory.context import ContextMemory
+
+            try:
+
+                if not hasattr(self, "context_memory"):
+                    self.context_memory = ContextMemory()
+
+                memory = self.context_memory
+
+                if memory_control == "enable conversation history":
+
+                    memory.set_history_enabled(True)
+
+                    self.announce(
+                        "Conversation history is enabled locally."
+                    )
+
+                elif memory_control == "disable conversation history":
+
+                    memory.set_history_enabled(False)
+
+                    self.intelligence.reset()
+
+                    self.announce(
+                        "Conversation history is disabled. "
+                        "Stored conversation turns were cleared."
+                    )
+
+                elif memory_control == "show task history":
+
+                    tasks = memory.recent_tasks()
+
+                    print(json.dumps(tasks, indent=2))
+
+                    if tasks:
+
+                        latest = tasks[0]
+
+                        self.announce(
+                            f"The latest recorded task was "
+                            f"{latest['category'].replace('_', ' ')}. "
+                            f"Its outcome was {latest['outcome']}."
+                        )
+
+                    else:
+                        self.announce("No task history is available.")
+
+                elif memory_control == "clear task history":
+
+                    memory.clear_tasks()
+
+                    self.announce(
+                        "Stored task summaries were cleared. "
+                        "Diagnostic audit logs are unchanged."
+                    )
+
+                else:
+
+                    print(json.dumps({
+                        "saved_memories": memory.count(),
+                        "conversation_history_enabled":
+                            memory.history_enabled(),
+                        "recent_tasks": len(memory.recent_tasks())
+                    }, indent=2))
+
+                    self.announce(
+                        f"I have {memory.count()} saved memories. "
+                        f"Conversation history is "
+                        f"{'enabled' if memory.history_enabled() else 'disabled'}."
+                    )
+
+            except Exception as error:
+
+                print(
+                    f"[MEMORY] {type(error).__name__}"
+                )
+
+                self.announce(
+                    "The memory operation could not be completed."
+                )
+
+            return True
+
         from sovereign.agent.orchestrator import TaskOrchestrator
 
         if TaskOrchestrator.plan(message) is not None:
             import json
 
             result = TaskOrchestrator().run(message)
+
+            record_outcome(
+                self,
+                "desktop_workflow",
+                result["status"],
+                result["status"] == "completed"
+            )
 
             print(json.dumps(result, indent=2))
 
@@ -266,6 +372,13 @@ class Sovereign:
                 ResearchEngine(self.browser.engine)
             ).run(workflow_task)
 
+            record_outcome(
+                self,
+                "research_workflow",
+                result["status"],
+                result["status"] == "completed"
+            )
+
             print(json.dumps(result, indent=2, ensure_ascii=True))
 
             if result["status"] == "completed":
@@ -287,6 +400,46 @@ class Sovereign:
 
             return True
 
+        from sovereign.memory.service import (
+            MemoryService,
+            parse_memory_command,
+        )
+
+        memory_command = parse_memory_command(message)
+
+        if memory_command is not None:
+
+            try:
+
+                if not hasattr(self, "memory_service"):
+                    self.memory_service = MemoryService()
+
+                memory_result = self.memory_service.execute(
+                    memory_command
+                )
+
+                import json as memory_json
+
+                print(memory_json.dumps(
+                    memory_result,
+                    indent=2,
+                    ensure_ascii=True
+                ))
+
+                self.announce(spoken_memory_response(memory_result))
+
+            except Exception as error:
+
+                print(
+                    f"[MEMORY] {type(error).__name__}: {error}"
+                )
+
+                self.announce(
+                    "The memory operation could not be completed."
+                )
+
+            return True
+
         research_command = parse_research_command(message)
 
         if research_command is not None:
@@ -303,6 +456,10 @@ class Sovereign:
                 result = ResearchEngine(
                     self.browser.engine
                 ).run(question, urls)
+
+                record_outcome(
+                    self, "research", result["status"], False
+                )
 
                 print(json.dumps(
                     result,
@@ -329,6 +486,7 @@ class Sovereign:
 
             except Exception as error:
 
+                record_outcome(self, "research", "failed")
                 print(f"[RESEARCH ERROR] {error}")
 
                 self.announce(
@@ -349,6 +507,17 @@ class Sovereign:
             try:
 
                 result = self.browser.execute(browser_command)
+
+                browser_verified = (
+                    result.get("navigation_verified") is True
+                )
+
+                record_outcome(
+                    self,
+                    "browser",
+                    "completed" if browser_verified else "unverified",
+                    browser_verified
+                )
 
                 print(json.dumps({
                     key: value
@@ -380,6 +549,7 @@ class Sovereign:
 
             except Exception as error:
 
+                record_outcome(self, "browser", "failed")
                 print(f"[BROWSER ERROR] {error}")
 
                 self.announce(
@@ -410,6 +580,14 @@ class Sovereign:
                     filename
                 )
 
+                record_outcome(
+                    self,
+                    "engineering",
+                    "completed" if result.get("file_verified") is True
+                    else "unverified",
+                    result.get("file_verified") is True
+                )
+
                 print(json.dumps(result, indent=2))
 
                 if result["file_verified"]:
@@ -428,6 +606,7 @@ class Sovereign:
 
             except Exception as error:
 
+                record_outcome(self, "engineering", "failed")
                 print(f"[ENGINEERING ERROR] {error}")
 
                 self.announce(
@@ -469,6 +648,7 @@ class Sovereign:
                     "error_type": type(error).__name__
                 })
 
+                record_outcome(self, "document", "failed")
                 print(f"[DOCUMENT ERROR] {error}")
 
                 if isinstance(error, FileExistsError):
@@ -488,6 +668,18 @@ class Sovereign:
                     )
 
                 return True
+
+            document_verified = (
+                result.get("file_verified") is True
+                or result.get("content_verified") is True
+            )
+
+            record_outcome(
+                self,
+                "document",
+                "completed" if document_verified else "unverified",
+                document_verified
+            )
 
             audit({
                 "task_id": task_id,
@@ -562,6 +754,8 @@ class Sovereign:
             try:
                 result = DesktopService().execute(message)
             except Exception as error:
+                record_outcome(self, "desktop", "failed")
+
                 audit(
                     "action_failed",
                     error=str(error)
@@ -573,6 +767,14 @@ class Sovereign:
                 )
 
                 return True
+
+            record_outcome(
+                self,
+                "desktop",
+                "completed" if result.get("window_verified") is True
+                else "unverified",
+                result.get("window_verified") is True
+            )
 
             audit("action_result", evidence=result)
 
