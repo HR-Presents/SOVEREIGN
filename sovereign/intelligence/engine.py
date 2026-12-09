@@ -51,6 +51,10 @@ If asked for runtime configuration, direct the user to /status.
 If asked to close the assistant, direct the user to /exit.
 
 Do not pretend to execute these operations.
+For questions about previous conversations, use only
+available conversation context or saved user facts.
+If the requested fact is missing, say you do not remember.
+Do not invent a reason why the information is missing.
 If uncertain, ask a short clarifying question.
 """.strip()
 

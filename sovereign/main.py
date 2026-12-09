@@ -47,60 +47,89 @@ class Sovereign:
         print(f"\nStartup time: {perf_counter()-startup:.2f}s")
         print("Runtime initialized.")
 
+
     def respond(self, message):
+
+        from sovereign.audio.streaming import (
+            SentenceBuffer,
+            StreamingVoice,
+        )
 
         print("\nSOVEREIGN: ", end="", flush=True)
 
-        start = perf_counter()
+        started = perf_counter()
         first_content = None
-        parts = []
 
-        for chunk in self.intelligence.stream(message):
+        buffer = SentenceBuffer()
+        voice = StreamingVoice(self.synthesis)
 
-            if first_content is None:
-                first_content = perf_counter() - start
+        voice.start()
 
-            parts.append(chunk)
-            print(chunk, end="", flush=True)
+        stream = self.intelligence.stream(message)
 
-        answer = "".join(parts).strip()
-        generation_time = perf_counter() - start
+        try:
 
-        print()
+            for chunk in stream:
 
-        if not answer:
-            print("[WARNING] Empty intelligence response.")
-            return
+                if first_content is None:
+                    first_content = (
+                        perf_counter() - started
+                    )
 
-        print("\n[STATE] Generating voice...", flush=True)
+                print(chunk, end="", flush=True)
 
-        start = perf_counter()
+                for sentence in buffer.feed(chunk):
+                    voice.submit(sentence)
 
-        samples, rate = self.synthesis.generate(answer)
+            generation_time = perf_counter() - started
 
-        synthesis_time = perf_counter() - start
+            for sentence in buffer.flush():
+                voice.submit(sentence)
 
-        if samples is None:
-            return
+            print()
 
-        import sounddevice as sd
+            metrics = voice.finish()
 
-        print("[STATE] Speaking...", flush=True)
+        except BaseException:
 
-        sd.play(samples, rate)
-        sd.wait()
+            voice.cancel()
+            raise
 
-        print("\n=== TURN METRICS ===")
+        finally:
+
+            stream.close()
+
+        print("\n=== STREAMING TURN METRICS ===")
 
         if first_content is not None:
             print(f"First content: {first_content:.2f}s")
 
-        print(f"Intelligence: {generation_time:.2f}s")
-        print(f"Voice synthesis: {synthesis_time:.2f}s")
-        print(f"Spoken duration: {len(samples)/rate:.2f}s")
+        if metrics["first_audio"] is not None:
+            print(
+                f"First audio ready: "
+                f"{metrics['first_audio']:.2f}s"
+            )
+
         print(
-            f"Response preparation: "
-            f"{generation_time+synthesis_time:.2f}s"
+            f"Intelligence stream elapsed: "
+            f"{generation_time:.2f}s"
+        )
+
+        print(
+            f"Voice synthesis: "
+            f"{metrics['synthesis_seconds']:.2f}s"
+        )
+
+        print(
+            f"Spoken duration: "
+            f"{metrics['audio_seconds']:.2f}s"
+        )
+
+        print(f"Speech segments: {metrics['segments']}")
+
+        print(
+            f"Total turn: "
+            f"{metrics['total_seconds']:.2f}s"
         )
 
     def announce(self, message):

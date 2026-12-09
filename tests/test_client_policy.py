@@ -16,7 +16,7 @@ class ClientPolicyTests(unittest.TestCase):
         self.assertEqual(apply_client_policy({}, "conversation")["model"], "qwen3.5:2b")
 
     def test_residency(self):
-        self.assertEqual(apply_client_policy({}, "conversation")["keep_alive"], "5m")
+        self.assertEqual(apply_client_policy({}, "conversation")["keep_alive"], "30m")
 
     def test_workloads(self):
         for workload, limits in LIMITS.items():

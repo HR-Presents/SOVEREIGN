@@ -19,7 +19,7 @@ def apply_client_policy(payload, workload):
     context, tokens = LIMITS[workload]
 
     result["model"] = "qwen3.5:2b"
-    result["keep_alive"] = "5m"
+    result["keep_alive"] = "30m"
 
     result.setdefault("options", {}).update({
         "num_gpu": 0,

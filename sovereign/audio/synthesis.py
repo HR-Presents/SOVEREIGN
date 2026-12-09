@@ -1,7 +1,8 @@
-﻿import sounddevice as sd
+
+import sounddevice as sd
+import onnxruntime as ort
 
 from kokoro_onnx import Kokoro
-
 from sovereign.config import settings
 
 
@@ -9,9 +10,36 @@ class SpeechSynthesis:
 
     def __init__(self):
 
-        self.model = Kokoro(
+        options = ort.SessionOptions()
+
+        options.intra_op_num_threads = 4
+        options.inter_op_num_threads = 1
+
+        options.execution_mode = (
+            ort.ExecutionMode.ORT_SEQUENTIAL
+        )
+
+        options.graph_optimization_level = (
+            ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        )
+
+        options.add_session_config_entry(
+            "session.intra_op.allow_spinning", "0"
+        )
+
+        options.add_session_config_entry(
+            "session.inter_op.allow_spinning", "0"
+        )
+
+        self.session = ort.InferenceSession(
             str(settings.voice_model),
-            str(settings.voice_library),
+            sess_options=options,
+            providers=["CPUExecutionProvider"]
+        )
+
+        self.model = Kokoro.from_session(
+            self.session,
+            str(settings.voice_library)
         )
 
     def generate(self, text):
