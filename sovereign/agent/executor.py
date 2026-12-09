@@ -1,4 +1,4 @@
-﻿import json
+import json
 
 from datetime import datetime
 from uuid import uuid4
@@ -127,7 +127,15 @@ class AutonomousAgent:
                     "tool": name,
                     "status": (
                         "unverified"
-                        if result.get("window_verified") is False
+                        if any(
+                            result.get(key) is False
+                            for key in (
+                                "window_verified",
+                                "content_verified",
+                                "file_verified",
+                                "verified"
+                            )
+                        )
                         else "completed"
                     ),
                     "evidence": result,
@@ -140,6 +148,20 @@ class AutonomousAgent:
                     "event": "step_result",
                     **record,
                 })
+
+                if record["status"] == "unverified":
+
+                    self.audit({
+                        "task_id": task_id,
+                        "event": "task_finished",
+                        "status": "unverified"
+                    })
+
+                    return {
+                        "task_id": task_id,
+                        "status": "unverified",
+                        "results": results
+                    }
 
             except Exception as error:
 

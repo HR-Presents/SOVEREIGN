@@ -144,7 +144,7 @@ class Sovereign:
             print(f"Voice: {settings.voice_name}")
             print("Listening: Dynamic speech detection")
             print("Intelligence provider: Local Ollama")
-            print("Computer control: Not implemented")
+            print("Computer control: Authorized desktop operations")
             print("Internet research: Not implemented")
             print("Persistent memory: Not implemented")
             print(
@@ -214,6 +214,168 @@ class Sovereign:
                 )
 
                 return True
+
+        from sovereign.agent.document_tasks import (
+            parse_document_task,
+            DocumentTaskService
+        )
+
+        document_task = parse_document_task(message)
+
+        if document_task is not None:
+
+            from sovereign.agent.executor import AutonomousAgent
+            from uuid import uuid4
+            import json
+
+            task_id = uuid4().hex
+            audit = AutonomousAgent().audit
+
+            audit({
+                "task_id": task_id,
+                "event": "document_started",
+                "destination": document_task["destination"]
+            })
+
+            try:
+                result = DocumentTaskService().execute(document_task)
+
+            except Exception as error:
+
+                audit({
+                    "task_id": task_id,
+                    "event": "document_failed",
+                    "error_type": type(error).__name__
+                })
+
+                print(f"[DOCUMENT ERROR] {error}")
+
+                if isinstance(error, FileExistsError):
+                    self.announce(
+                        "That file already exists. "
+                        "Please choose a different filename."
+                    )
+                elif isinstance(error, PermissionError):
+                    self.announce(
+                        "The destination is protected. "
+                        "I did not intentionally overwrite existing content."
+                    )
+                else:
+                    self.announce(
+                        "I could not complete the document. "
+                        "Check the execution details."
+                    )
+
+                return True
+
+            audit({
+                "task_id": task_id,
+                "event": "document_result",
+                "evidence": result
+            })
+
+            print(json.dumps(result, indent=2))
+
+            if result.get("content_verified") is True:
+                self.announce(
+                    "The document is written in Notepad and verified."
+                )
+
+            elif result.get("file_verified") is True:
+                self.announce(
+                    "The document is saved in your local workspace."
+                )
+
+            else:
+                self.announce(
+                    "The operation was attempted, but verification failed."
+                )
+
+            return True
+
+        from sovereign.agent.policy import parse_desktop_command
+
+        desktop_command = parse_desktop_command(message)
+
+        if desktop_command is not None:
+
+            from sovereign.desktop.service import DesktopService
+            from datetime import datetime
+            from uuid import uuid4
+            import json
+
+            operation, app = desktop_command
+            task_id = uuid4().hex
+
+            audit_path = (
+                settings.log_directory
+                / "desktop_audit.jsonl"
+            )
+
+            audit_path.parent.mkdir(
+                parents=True, exist_ok=True
+            )
+
+            def audit(event, **details):
+                record = {
+                    "timestamp": datetime.now().astimezone().isoformat(),
+                    "task_id": task_id,
+                    "event": event,
+                    "application": app,
+                    "operation": operation,
+                    **details
+                }
+
+                with audit_path.open(
+                    "a", encoding="utf-8"
+                ) as file:
+                    file.write(json.dumps(record) + "\n")
+
+            print(
+                "[DESKTOP] Executing routine operation...",
+                flush=True
+            )
+
+            audit("action_started")
+
+            try:
+                result = DesktopService().execute(message)
+            except Exception as error:
+                audit(
+                    "action_failed",
+                    error=str(error)
+                )
+
+                self.announce(
+                    f"I could not {operation} {app}. "
+                    f"{error}"
+                )
+
+                return True
+
+            audit("action_result", evidence=result)
+
+            print(json.dumps(result, indent=2))
+
+            if result.get("window_verified"):
+
+                responses = {
+                    "open": f"{app} is open.",
+                    "focus": f"{app} is now in focus.",
+                    "minimize": f"{app} is minimized.",
+                    "maximize": f"{app} is maximized.",
+                    "restore": f"{app} is restored."
+                }
+
+                self.announce(responses[operation])
+
+            else:
+                self.announce(
+                    f"I attempted to {operation} {app}, "
+                    "but could not verify the result."
+                )
+
+            return True
 
         self.respond(message)
 

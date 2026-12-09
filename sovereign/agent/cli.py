@@ -1,29 +1,20 @@
-﻿import json
+import json
 
 from sovereign.agent.executor import AutonomousAgent
 
 
+from sovereign.agent.policy import (
+    authorize_plan,
+    authorize_action
+)
+
+
 def approve_plan(plan):
-
-    print("\n=== PROPOSED TASK PLAN ===")
-
-    print(json.dumps(plan, indent=2))
-
-    return input(
-        "\nType APPROVE PLAN to authorize: "
-    ).strip() == "APPROVE PLAN"
+    return authorize_plan(plan)
 
 
 def approve_action(name, arguments):
-
-    print("\n=== ACTION APPROVAL ===")
-
-    print("Tool:", name)
-    print("Arguments:", json.dumps(arguments))
-
-    return input(
-        "Type APPROVE ACTION to authorize: "
-    ).strip() == "APPROVE ACTION"
+    return authorize_action(name, arguments)
 
 
 def main():

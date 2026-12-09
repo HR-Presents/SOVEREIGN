@@ -1,4 +1,4 @@
-﻿import os
+import os
 import platform
 import subprocess
 
@@ -122,39 +122,9 @@ def open_app(app):
     if platform.system() != "Windows":
         raise RuntimeError("Windows required.")
 
-    system32 = Path(os.environ["SystemRoot"]) / "System32"
+    from sovereign.desktop.applications import ApplicationLauncher
 
-    allowed = {
-        "notepad": system32 / "notepad.exe",
-        "calculator": system32 / "calc.exe",
-        "paint": system32 / "mspaint.exe",
-    }
-
-    app = app.strip().casefold()
-
-    if app not in allowed:
-        raise PermissionError("Application not allowlisted.")
-
-    executable = allowed[app]
-
-    if not executable.is_file():
-        raise FileNotFoundError(str(executable))
-
-    process = subprocess.Popen(
-        [str(executable)],
-        shell=False,
-    )
-
-    return {
-        "application": app,
-        "pid": process.pid,
-        "launch_requested": True,
-        "window_verified": False,
-        "verification": (
-            "Process creation succeeded. "
-            "Visible window verification is pending."
-        ),
-    }
+    return ApplicationLauncher().launch(app)
 
 
 def create_registry():
