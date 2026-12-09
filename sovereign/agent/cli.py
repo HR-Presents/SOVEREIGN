@@ -3,18 +3,26 @@ import json
 from sovereign.agent.executor import AutonomousAgent
 
 
-from sovereign.agent.policy import (
-    authorize_plan,
-    authorize_action
+from sovereign.agent.scope import (
+    authorize_scope,
+    resolve_scope,
 )
 
 
-def approve_plan(plan):
-    return authorize_plan(plan)
+def scoped_callbacks(instruction):
+    expected = resolve_scope(instruction)
 
+    def approve_plan(plan):
+        return authorize_scope(instruction, plan)
 
-def approve_action(name, arguments):
-    return authorize_action(name, arguments)
+    def approve_action(name, arguments):
+        return expected is not None and any(
+            step["tool"] == name
+            and step["arguments"] == arguments
+            for step in expected
+        )
+
+    return approve_plan, approve_action
 
 
 def main():
@@ -40,6 +48,10 @@ def main():
                 continue
 
             print("\n[AGENT] Planning...", flush=True)
+
+            approve_plan, approve_action = scoped_callbacks(
+                instruction
+            )
 
             result = agent.run(
                 instruction,

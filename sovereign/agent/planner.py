@@ -113,6 +113,18 @@ class TaskPlanner:
             self.validate(direct)
             return direct
 
+        from sovereign.agent.scope import resolve_scope
+
+        scoped = resolve_scope(instruction)
+
+        if scoped is not None:
+            plan = {
+                "steps": scoped,
+                "reason": "Explicit user instruction resolved.",
+            }
+            self.validate(plan)
+            return plan
+
         prompt = (
             "You are the SOVEREIGN task planner. "
             "Return a JSON plan using only registered tools. "
@@ -162,6 +174,12 @@ class TaskPlanner:
 
         if result.get("error"):
             raise RuntimeError(result["error"])
+
+        if result.get("done") is not True:
+            raise RuntimeError("Incomplete model response.")
+
+        if result.get("done_reason") == "length":
+            raise RuntimeError("Truncated model response.")
 
         content = result["message"]["content"]
 

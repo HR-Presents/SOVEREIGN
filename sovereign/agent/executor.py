@@ -1,4 +1,7 @@
 import json
+from copy import deepcopy
+
+from sovereign.agent.scope import authorize_scope
 
 from datetime import datetime
 from uuid import uuid4
@@ -65,12 +68,27 @@ class AutonomousAgent:
                     "results": [],
                 }
 
-            # Initial prototype requires approval of the
-            # complete plan, including read-only actions.
+            if not authorize_scope(instruction, plan):
+                self.audit({
+                    "task_id": task_id,
+                    "event": "scope_denied",
+                })
+
+                return {
+                    "task_id": task_id,
+                    "status": "denied",
+                    "reason": "Plan does not match explicit user scope.",
+                    "results": [],
+                }
+
+            # Isolate execution from mutable approval callbacks.
+            authorized_plan = deepcopy(plan)
+
+            # Require approval of the complete scoped plan.
 
             if (
                 approve_plan is None
-                or approve_plan(plan) is not True
+                or approve_plan(deepcopy(authorized_plan)) is not True
             ):
 
                 self.audit({
@@ -99,12 +117,28 @@ class AutonomousAgent:
                 "results": [],
             }
 
+        plan = authorized_plan
         results = []
 
         for index, step in enumerate(plan["steps"]):
 
             name = step["tool"]
-            arguments = step["arguments"]
+            arguments = deepcopy(step["arguments"])
+
+            def scoped_approval(requested_name, requested_arguments):
+                if requested_name != name:
+                    return False
+
+                if requested_arguments != arguments:
+                    return False
+
+                if approve is None:
+                    return False
+
+                return approve(
+                    requested_name,
+                    deepcopy(requested_arguments),
+                ) is True
 
             try:
 
@@ -119,7 +153,7 @@ class AutonomousAgent:
                 result = self.registry.execute(
                     name,
                     arguments,
-                    approve=approve,
+                    approve=scoped_approval,
                 )
 
                 record = {
