@@ -215,6 +215,30 @@ class Sovereign:
 
                 return True
 
+        from sovereign.agent.orchestrator import TaskOrchestrator
+
+        if TaskOrchestrator.plan(message) is not None:
+            import json
+
+            result = TaskOrchestrator().run(message)
+
+            print(json.dumps(result, indent=2))
+
+            completed = result["completed_steps"]
+            total = result["planned_steps"]
+
+            if result["status"] == "completed":
+                self.announce(
+                    f"Workflow complete. All {total} steps verified."
+                )
+            else:
+                self.announce(
+                    f"Workflow stopped. {completed} of {total} "
+                    f"steps verified. Status: {result['status']}."
+                )
+
+            return True
+
         from sovereign.browser.service import (
             parse_browser_command,
             BrowserService
