@@ -19,6 +19,8 @@ class BrowserEngine:
         self.context = None
         self.page = None
         self.allowed_hosts = set()
+        self._generation = 0
+        self._recovery_required = False
 
     @staticmethod
     def is_closed_error(error):
@@ -100,11 +102,33 @@ class BrowserEngine:
             self.close()
             raise
 
-    def guard_request(self, route):
+    def _revoke_scope(self):
+        self._generation += 1
+        self.allowed_hosts.clear()
 
-        request = route.request
+    def _mark_recovery(self):
+        self._revoke_scope()
+        self._recovery_required = True
+
+    def _abort_request(self, route):
+        try:
+            route.abort("blockedbyclient")
+        except PlaywrightError as error:
+            if not self.is_closed_error(error):
+                self._mark_recovery()
+
+    def guard_request(self, route):
+        generation = self._generation
+        response = None
 
         try:
+            request = route.request
+
+            if self._recovery_required:
+                raise PermissionError("Recovery pending.")
+
+            if request.frame.page is not self.page:
+                raise PermissionError("Inactive browser page.")
 
             if request.method not in {"GET", "HEAD"}:
                 raise PermissionError("Request method denied.")
@@ -116,20 +140,62 @@ class BrowserEngine:
 
             BrowserPolicy.resolve_public(request.url)
 
-        except Exception:
-            route.abort("blockedbyclient")
-            return
+            if generation != self._generation:
+                raise PermissionError("Authorization revoked.")
 
-        route.continue_()
+            response = route.fetch(
+                max_redirects=0,
+                max_retries=0,
+                timeout=15000
+            )
+
+            if (
+                generation != self._generation
+                or self._recovery_required
+                or request.frame.page is not self.page
+            ):
+                raise PermissionError("Authorization expired.")
+
+            if 300 <= response.status < 400:
+                self._abort_request(route)
+                return
+
+            route.fulfill(response=response)
+
+        except Exception:
+            self._abort_request(route)
+
+        finally:
+            if response is not None:
+                try:
+                    response.dispose()
+                except PlaywrightError as error:
+                    if not self.is_closed_error(error):
+                        self._mark_recovery()
 
     def navigate(self, url):
+
+        BrowserPolicy.validate(url)
+
+        if self._recovery_required:
+            self.close()
 
         try:
             return self._navigate_once(url)
 
         except PlaywrightError as error:
 
+            message = str(error).casefold()
+
+            if (
+                "err_blocked_by_client" in message
+                or "chrome-error://chromewebdata/" in message
+            ):
+                self._mark_recovery()
+                raise
+
             if not self.is_closed_error(error):
+                self._mark_recovery()
                 raise
 
             print(
@@ -140,7 +206,15 @@ class BrowserEngine:
 
             self.close()
 
-            return self._navigate_once(url)
+            try:
+                return self._navigate_once(url)
+            except Exception:
+                self._mark_recovery()
+                raise
+
+        except Exception:
+            self._mark_recovery()
+            raise
 
     def _navigate_once(self, url):
 
@@ -153,6 +227,7 @@ class BrowserEngine:
             self.page = self.context.new_page()
 
         # Restrict this navigation to the explicitly requested host.
+        self._revoke_scope()
         self.allowed_hosts = {parsed.hostname}
 
         start = perf_counter()
@@ -242,6 +317,9 @@ class BrowserEngine:
 
     def close(self):
 
+        self._revoke_scope()
+        self._recovery_required = True
+
         context = self.context
         playwright = self.playwright
 
@@ -253,6 +331,12 @@ class BrowserEngine:
         try:
 
             if context is not None:
+
+                try:
+                    context.unroute_all(behavior="wait")
+                except PlaywrightError as error:
+                    if not self.is_closed_error(error):
+                        raise
 
                 try:
                     context.close()
@@ -283,3 +367,5 @@ class BrowserEngine:
                         "[BROWSER] Driver already disconnected.",
                         flush=True
                     )
+
+            self._recovery_required = False
