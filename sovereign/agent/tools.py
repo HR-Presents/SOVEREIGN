@@ -53,11 +53,19 @@ class ToolRegistry:
         if set(arguments) != set(tool.parameters):
             raise ValueError("Invalid tool arguments.")
 
-        for value in arguments.values():
+        for key, value in arguments.items():
             if not isinstance(value, str):
                 raise ValueError("Arguments must be strings.")
 
-            if len(value) > 200:
+            limit = (
+                20000
+                if key == "text" and name in {
+                    "save_document", "write_notepad"
+                }
+                else 200
+            )
+
+            if len(value) > limit:
                 raise ValueError("Argument too long.")
 
         return tool
@@ -127,6 +135,93 @@ def open_app(app):
     return ApplicationLauncher().launch(app)
 
 
+
+def control_window(app, operation):
+    from sovereign.agent.policy import authorize_action
+    from sovereign.desktop.service import DesktopService
+
+    if not authorize_action(
+        "control_window",
+        {"app": app, "operation": operation}
+    ):
+        raise PermissionError("Window operation denied.")
+
+    return DesktopService().execute(f"{operation} {app}")
+
+
+def save_document(filename, text):
+    from sovereign.agent.workspace import Workspace
+    return Workspace().save(filename, text)
+
+
+def write_notepad(text):
+    from sovereign.desktop.documents import DocumentController
+
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Empty document.")
+
+    if len(text) > 20000:
+        raise ValueError("Document too long.")
+
+    return DocumentController().write(text)
+
+
+def verify_result(name, result):
+    """Require positive, capability-specific execution evidence."""
+
+    if not isinstance(result, dict):
+        return False
+
+    flags = (
+        "verified", "window_verified",
+        "file_verified", "content_verified"
+    )
+
+    if any(result.get(key) is False for key in flags):
+        return False
+
+    if name == "system_info":
+        return (
+            isinstance(result.get("system"), str)
+            and bool(result["system"])
+            and type(result.get("logical_processors")) is int
+            and result["logical_processors"] > 0
+        )
+
+    if name == "current_time":
+        try:
+            stamp = datetime.fromisoformat(result["local_time"])
+            return stamp.utcoffset() is not None
+        except (KeyError, TypeError, ValueError):
+            return False
+
+    if name == "workspace_list":
+        entries = result.get("entries")
+        return (
+            isinstance(result.get("workspace"), str)
+            and isinstance(entries, list)
+            and len(entries) <= 100
+            and all(isinstance(item, str) for item in entries)
+        )
+
+    if name in {"open_app", "control_window"}:
+        return result.get("window_verified") is True
+
+    if name == "save_document":
+        import re
+        digest = result.get("sha256")
+        return (
+            result.get("file_verified") is True
+            and isinstance(digest, str)
+            and re.fullmatch(r"[a-f0-9]{64}", digest) is not None
+        )
+
+    if name == "write_notepad":
+        return result.get("content_verified") is True
+
+    return False
+
+
 def create_registry():
     registry = ToolRegistry()
 
@@ -160,6 +255,31 @@ def create_registry():
         ("app",),
         True,
         open_app,
+    ))
+
+
+    registry.register(Tool(
+        "control_window",
+        "Focus, minimize, maximize or restore an allowed app.",
+        ("app", "operation"),
+        True,
+        control_window,
+    ))
+
+    registry.register(Tool(
+        "save_document",
+        "Create a new text file in the local workspace.",
+        ("filename", "text"),
+        True,
+        save_document,
+    ))
+
+    registry.register(Tool(
+        "write_notepad",
+        "Write text into Notepad and verify the content.",
+        ("text",),
+        True,
+        write_notepad,
     ))
 
     return registry

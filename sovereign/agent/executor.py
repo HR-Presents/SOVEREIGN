@@ -4,7 +4,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from sovereign.config import settings
-from sovereign.agent.tools import create_registry
+from sovereign.agent.tools import create_registry, verify_result
 from sovereign.agent.planner import TaskPlanner
 
 
@@ -126,17 +126,9 @@ class AutonomousAgent:
                     "step": index + 1,
                     "tool": name,
                     "status": (
-                        "unverified"
-                        if any(
-                            result.get(key) is False
-                            for key in (
-                                "window_verified",
-                                "content_verified",
-                                "file_verified",
-                                "verified"
-                            )
-                        )
-                        else "completed"
+                        "completed"
+                        if verify_result(name, result)
+                        else "unverified"
                     ),
                     "evidence": result,
                 }
