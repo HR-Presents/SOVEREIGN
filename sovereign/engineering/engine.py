@@ -125,7 +125,7 @@ class EngineeringEngine:
 
         instruction = instruction.strip()
 
-        if not instruction or len(instruction) > 2000:
+        if not instruction or len(instruction) > 16000:
             raise ValueError("Invalid instruction length.")
 
         payload = {
