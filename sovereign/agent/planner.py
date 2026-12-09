@@ -28,6 +28,64 @@ PLAN_SCHEMA = {
 }
 
 
+
+def build_plan_schema(registry):
+    variants = []
+
+    for tool in registry.describe():
+        name = tool["name"]
+        parameters = tool["parameters"]
+        properties = {}
+
+        for parameter in parameters:
+            field = {"type": "string"}
+
+            if parameter == "app":
+                field["enum"] = [
+                    "notepad", "calculator", "paint"
+                ]
+
+            elif parameter == "operation":
+                field["enum"] = [
+                    "focus", "minimize",
+                    "maximize", "restore"
+                ]
+
+            properties[parameter] = field
+
+        variants.append({
+            "type": "object",
+            "properties": {
+                "tool": {
+                    "type": "string",
+                    "enum": [name]
+                },
+                "arguments": {
+                    "type": "object",
+                    "properties": properties,
+                    "required": parameters,
+                    "additionalProperties": False
+                }
+            },
+            "required": ["tool", "arguments"],
+            "additionalProperties": False
+        })
+
+    return {
+        "type": "object",
+        "properties": {
+            "steps": {
+                "type": "array",
+                "maxItems": 5,
+                "items": {"anyOf": variants}
+            },
+            "reason": {"type": "string"}
+        },
+        "required": ["steps", "reason"],
+        "additionalProperties": False
+    }
+
+
 class TaskPlanner:
 
     def __init__(self, registry):
@@ -44,6 +102,16 @@ class TaskPlanner:
 
         if len(instruction) > 2000:
             raise ValueError("Instruction too long.")
+
+        from sovereign.agent.deterministic import (
+            deterministic_plan
+        )
+
+        direct = deterministic_plan(instruction)
+
+        if direct is not None:
+            self.validate(direct)
+            return direct
 
         prompt = (
             "You are the SOVEREIGN task planner. "
@@ -63,7 +131,7 @@ class TaskPlanner:
             "model": settings.llm_model,
             "stream": False,
             "think": False,
-            "format": PLAN_SCHEMA,
+            "format": build_plan_schema(self.registry),
             "keep_alive": "10m",
             "messages": [
                 {"role": "system", "content": prompt},
