@@ -14,4 +14,4 @@
 
 Route supported requests, enforce authorization, execute through constrained controllers, observe outcomes and report failures explicitly. Model output and web content are untrusted. Behavioral checks are not security proofs.
 
-The current runtime uses specialized execution paths. A unified task engine, comprehensive cancellation and a versioned frontend interface remain future work.
+The terminal interface still routes browser, engineering and research through specialized services. The native IPC entry point uses one serialized worker for conversation, voice, memory and exact-scope tasks. It uses the existing executor and verification registry, with progress events and cooperative cancellation at step boundaries. See the [local IPC contract](API_CONTRACT.md).

@@ -29,3 +29,29 @@ credentials/
 secrets/
 node_modules/
 target/
+frontend/src-tauri/gen/schemas/
+
+# Private runtime data
+/data-migrated-*/
+/data/
+/migration-patches/
+/CONTINUE-HERE.txt
+
+# Browser profiles
+modern_profiles/
+browser_profiles/
+
+# Local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and build artifacts
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+dist/
+target/

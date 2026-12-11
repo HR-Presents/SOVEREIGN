@@ -26,3 +26,5 @@ docker --context desktop-linux pull python@sha256:5b5fe805d367f8f5a359ded6ab2652
 ```
 
 This is a development setup, not a complete automated installer.
+
+See the [development guide](DEVELOPMENT_GUIDE.md) for native build prerequisites. The Tauri release host expects a staged runtime resource tree. Packaging that tree and provisioning models for customers remain release work.

@@ -3,9 +3,11 @@ from dataclasses import dataclass, asdict
 import logging
 
 import psutil
+import pywintypes
 import win32con
 import win32gui
 import win32process
+from winerror import ERROR_NO_MORE_FILES
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +95,11 @@ class DesktopDiscovery:
 
             return True
 
-        win32gui.EnumWindows(callback, None)
+        try:
+            win32gui.EnumWindows(callback, None)
+        except pywintypes.error as error:
+            if error.winerror != ERROR_NO_MORE_FILES or results:
+                raise
 
         return results
 

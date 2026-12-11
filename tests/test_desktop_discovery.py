@@ -1,4 +1,8 @@
 import unittest
+from unittest.mock import patch
+
+from pywintypes import error
+from winerror import ERROR_ACCESS_DENIED, ERROR_NO_MORE_FILES
 
 from sovereign.desktop.discovery import (
     DesktopDiscovery,
@@ -78,6 +82,17 @@ class DesktopDiscoveryTests(unittest.TestCase):
 
         if active is not None:
             self.assertGreater(len(windows), 0)
+
+    def test_empty_enumeration_is_harmless(self):
+        with patch("sovereign.desktop.discovery.win32gui.EnumWindows") as enumerate_windows:
+            enumerate_windows.side_effect = error(ERROR_NO_MORE_FILES, "EnumWindows", "No windows")
+            self.assertEqual(DesktopDiscovery().windows(), [])
+
+    def test_other_enumeration_failures_are_preserved(self):
+        with patch("sovereign.desktop.discovery.win32gui.EnumWindows") as enumerate_windows:
+            enumerate_windows.side_effect = error(ERROR_ACCESS_DENIED, "EnumWindows", "Access denied")
+            with self.assertRaises(error):
+                DesktopDiscovery().windows()
 
     def test_maximized_window_detection(self):
         from unittest.mock import patch, Mock

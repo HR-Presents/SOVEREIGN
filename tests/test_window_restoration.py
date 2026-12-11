@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 
 from types import SimpleNamespace
 from sovereign.desktop.controller import WindowController

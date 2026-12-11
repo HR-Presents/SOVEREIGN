@@ -1,4 +1,4 @@
-﻿import json
+import json
 
 from sovereign.desktop.discovery import DesktopDiscovery
 
@@ -27,4 +27,3 @@ result = desktop.compare(before, after)
 print("\n=== DESKTOP STATE CHANGES ===")
 
 print(json.dumps(result, indent=2))
-

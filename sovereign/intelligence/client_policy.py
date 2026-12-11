@@ -3,6 +3,7 @@ from copy import deepcopy
 LIMITS = {
     "conversation": (2048, 192),
     "planning": (2048, 256),
+    "browser_planning": (4096, 128),
     "documents": (4096, 1536),
     "research": (4096, 128),
     "engineering": (8192, 3072),

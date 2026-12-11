@@ -1,4 +1,4 @@
-﻿from time import perf_counter
+from time import perf_counter
 
 from sovereign.audio.listener import DynamicListener
 from sovereign.audio.recognition import SpeechRecognition

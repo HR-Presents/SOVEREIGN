@@ -214,7 +214,8 @@ class ContextMemory(MemoryStore):
         allowed_outcomes = {
             "completed", "failed", "unverified",
             "interrupted", "denied", "unsupported",
-            "insufficient_evidence", "evidence_available"
+            "insufficient_evidence", "evidence_available",
+            "cancelled", "timed_out",
         }
 
         if category not in allowed_categories:

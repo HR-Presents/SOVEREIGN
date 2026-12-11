@@ -1,4 +1,4 @@
-﻿import json
+import json
 
 from sovereign.desktop.service import DesktopService
 

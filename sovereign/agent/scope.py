@@ -20,7 +20,7 @@ def valid_text(text):
     )
 
 
-def resolve_scope(instruction):
+def _resolve_single_scope(instruction):
     """Return exact permitted steps, or None for unknown scope."""
 
     if not isinstance(instruction, str):
@@ -30,6 +30,31 @@ def resolve_scope(instruction):
 
     if not text or len(text) > 2000:
         return None
+
+    # Resolve browser commands independently of model output.
+    from sovereign.browser.service import parse_browser_command
+    from sovereign.browser.policy import BrowserPolicy
+
+    browser_command = parse_browser_command(text)
+
+    if browser_command is not None:
+        operation, argument = browser_command
+
+        if operation == "navigate":
+            try:
+                BrowserPolicy.validate(argument)
+            except (ValueError, PermissionError, TypeError):
+                return None
+
+            return [
+                make_step("browser_navigate", url=argument)
+            ]
+
+        if operation == "observe":
+            return [make_step("browser_observe")]
+
+        if operation == "close":
+            return [make_step("browser_close")]
 
     direct = deterministic_plan(text)
 
@@ -174,6 +199,82 @@ def resolve_scope(instruction):
             return None
 
         steps.append(step)
+
+    return steps
+
+
+def resolve_scope(instruction):
+    """Resolve bounded cross-capability objectives.
+
+    Model output never grants execution permission.
+    Every clause must independently match an existing
+    authorized capability.
+    """
+
+    if not isinstance(instruction, str):
+        return None
+
+    text = instruction.strip()
+
+    if not text or len(text) > 2000:
+        return None
+
+    # Preserve existing exact instruction semantics.
+    direct = _resolve_single_scope(text)
+
+    if direct is not None:
+        return direct
+
+    # Do not split quoted document content or multiline input.
+    if any(char in text for char in ('"', "'", "\r", "\n", "\x00")):
+        return None
+
+    # Only explicit sequencing is accepted.
+    clauses = re.split(
+        r"\s*,?\s+and then\s+|\s*,?\s+then\s+|\s*;\s*",
+        text,
+        flags=re.IGNORECASE,
+    )
+
+    if not 2 <= len(clauses) <= 5:
+        return None
+
+    steps = []
+
+    for clause in clauses:
+        clause = clause.strip()
+
+        if not clause:
+            return None
+
+        resolved = _resolve_single_scope(clause)
+
+        # Each clause must resolve to exactly one operation.
+        if resolved is None or len(resolved) != 1:
+            return None
+
+        steps.append(resolved[0])
+
+    if len(steps) > 5:
+        return None
+
+    # Track explicit browser lifecycle within this objective.
+    # An observation following an explicit close is invalid
+    # unless another navigation occurs first.
+    browser_state = None
+
+    for step in steps:
+        name = step["tool"]
+
+        if name == "browser_navigate":
+            browser_state = "open"
+
+        elif name == "browser_close":
+            browser_state = "closed"
+
+        elif name == "browser_observe":
+            if browser_state == "closed":
+                return None
 
     return steps
 

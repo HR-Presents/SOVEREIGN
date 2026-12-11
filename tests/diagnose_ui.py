@@ -1,4 +1,4 @@
-﻿import json
+import json
 
 from pywinauto import Desktop
 from sovereign.desktop.discovery import DesktopDiscovery

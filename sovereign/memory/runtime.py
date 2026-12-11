@@ -6,7 +6,7 @@ def record_outcome(runtime, category, outcome, verified=False):
 
     try:
 
-        if not hasattr(runtime, "context_memory"):
+        if getattr(runtime, "context_memory", None) is None:
             runtime.context_memory = ContextMemory()
 
         runtime.context_memory.record_task(

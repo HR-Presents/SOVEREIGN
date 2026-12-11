@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 
 from sovereign.commands import Command
 from sovereign.uncertainty import UncertaintyDetector

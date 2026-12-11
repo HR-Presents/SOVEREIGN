@@ -1,4 +1,4 @@
-﻿import numpy as np
+import numpy as np
 
 from faster_whisper.vad import get_vad_model
 

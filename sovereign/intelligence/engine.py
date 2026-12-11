@@ -59,6 +59,12 @@ If uncertain, ask a short clarifying question.
 """.strip()
 
 
+class LocalModelRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        # A local inference endpoint has no reason to forward a private prompt.
+        return None
+
+
 class IntelligenceEngine:
 
     def __init__(self, memory=None):
@@ -82,7 +88,8 @@ class IntelligenceEngine:
 
             self.memory = None
         self.opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({})
+            urllib.request.ProxyHandler({}),
+            LocalModelRedirectHandler(),
         )
 
     def stream(self, message: str) -> Iterator[str]:

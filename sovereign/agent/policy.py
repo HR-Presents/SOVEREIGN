@@ -1,4 +1,4 @@
-﻿import re
+import re
 
 APPLICATIONS = frozenset({
     "notepad", "calculator", "paint"

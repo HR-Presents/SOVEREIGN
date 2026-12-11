@@ -14,6 +14,9 @@ class NavigationScope:
 
     @classmethod
     def issue(cls, source_url, destination_url):
+        if isinstance(destination_url, str) and ("?" in destination_url or "#" in destination_url):
+            raise PermissionError("Query and fragment destinations are unsupported.")
+
         source = BrowserPolicy.validate(source_url)
         destination = BrowserPolicy.validate(destination_url)
 

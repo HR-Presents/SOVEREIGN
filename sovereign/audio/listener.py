@@ -1,4 +1,4 @@
-﻿from collections import deque
+from collections import deque
 from time import perf_counter
 
 import av
@@ -27,7 +27,7 @@ class DynamicListener:
         self.vad = StreamingVAD()
         self.last_metrics = {}
 
-    def listen(self):
+    def listen(self, *, should_stop=None, on_amplitude=None):
 
         self.vad.reset()
         self.last_metrics = {}
@@ -62,6 +62,7 @@ class DynamicListener:
         finished = False
 
         started = perf_counter()
+        last_amplitude = started
 
         print("[LISTENER] Waiting for speech...", flush=True)
 
@@ -75,6 +76,10 @@ class DynamicListener:
             while not finished:
 
                 now = perf_counter()
+                if should_stop is not None and should_stop():
+                    reason = "cancelled"
+                    recorded.clear()
+                    break
 
                 if not active:
                     if now - started >= self.WAIT_TIMEOUT:
@@ -91,6 +96,12 @@ class DynamicListener:
                     raise RuntimeError(
                         "Microphone input overflow."
                     )
+
+                if on_amplitude is not None and now - last_amplitude >= 0.1:
+                    peak = float(np.max(np.abs(samples)))
+                    if np.isfinite(peak):
+                        on_amplitude(min(1.0, peak))
+                    last_amplitude = now
 
                 audio = np.ascontiguousarray(
                     samples.reshape(1, -1)

@@ -1,4 +1,4 @@
-﻿import re
+import re
 import gc
 from pathlib import Path
 from time import perf_counter

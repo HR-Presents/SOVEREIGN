@@ -1,5 +1,10 @@
 from datetime import datetime
-from time import perf_counter
+from sovereign.browser.diagnostics import RequestDiagnostics
+from contextvars import ContextVar
+
+# Internal execution policy, never supplied by website content.
+evidence_reading = ContextVar("evidence_reading", default=False)
+from time import perf_counter, monotonic
 from urllib.parse import urlsplit
 
 from playwright.sync_api import (
@@ -9,6 +14,10 @@ from playwright.sync_api import (
 
 from sovereign.config import settings
 from sovereign.browser.policy import BrowserPolicy
+from sovereign.browser.gateway import (
+    BrowserRequestGateway,
+    RequestBudget
+)
 
 
 class BrowserEngine:
@@ -19,8 +28,13 @@ class BrowserEngine:
         self.context = None
         self.page = None
         self.allowed_hosts = set()
+        self._active_requests = 0
         self._generation = 0
+        self._gateway = BrowserRequestGateway()
+        self._request_budget = RequestBudget()
         self._recovery_required = False
+        self._document_only = False
+        self.diagnostics = RequestDiagnostics()
 
     @staticmethod
     def is_closed_error(error):
@@ -105,6 +119,7 @@ class BrowserEngine:
     def _revoke_scope(self):
         self._generation += 1
         self.allowed_hosts.clear()
+        self._request_budget = RequestBudget()
 
     def _mark_recovery(self):
         self._revoke_scope()
@@ -118,64 +133,62 @@ class BrowserEngine:
                 self._mark_recovery()
 
     def guard_request(self, route):
-        generation = self._generation
-        response = None
+        self._active_requests += 1
+        try:
+            return self._guard_request(route)
+        finally:
+            self._active_requests -= 1
 
+    def _guard_request(self, route):
+        generation = self._generation
+        page = self.page
+        budget = self._request_budget
+
+        diagnostics = self.diagnostics
+        started = perf_counter()
+        outcome = "blocked"
+        kind = "unknown"
         try:
             request = route.request
-
-            if self._recovery_required:
-                raise PermissionError("Recovery pending.")
-
-            if request.frame.page is not self.page:
-                raise PermissionError("Inactive browser page.")
-
-            if request.method not in {"GET", "HEAD"}:
-                raise PermissionError("Request method denied.")
-
+            kind = getattr(request, "resource_type", "unknown")
             parsed = BrowserPolicy.validate(request.url)
-
-            if parsed.hostname not in self.allowed_hosts:
-                raise PermissionError("Host outside current scope.")
-
-            BrowserPolicy.resolve_public(request.url)
-
-            if generation != self._generation:
-                raise PermissionError("Authorization revoked.")
-
-            response = route.fetch(
-                max_redirects=0,
-                max_retries=0,
-                timeout=15000
-            )
-
-            if (
-                generation != self._generation
-                or self._recovery_required
-                or request.frame.page is not self.page
+            if self._document_only and (
+                request.resource_type != "document"
+                or request.frame != page.main_frame
             ):
-                raise PermissionError("Authorization expired.")
-
-            if 300 <= response.status < 400:
+                outcome = "policy_denied"
                 self._abort_request(route)
                 return
 
-            route.fulfill(response=response)
+            def authorized():
+                return (
+                    generation == self._generation
+                    and not self._recovery_required
+                    and page is not None
+                    and self.page is page
+                    and request.frame.page is page
+                    and parsed.hostname in self.allowed_hosts
+                    and request.method in {"GET", "HEAD"}
+                    and budget is self._request_budget
+                )
 
-        except Exception:
+            self._gateway.deliver(
+                route,
+                authorized,
+                budget
+            )
+
+            outcome = "delivered"
+        except Exception as error:
+            outcome = self.diagnostics.classify(error)
             self._abort_request(route)
-
         finally:
-            if response is not None:
-                try:
-                    response.dispose()
-                except PlaywrightError as error:
-                    if not self.is_closed_error(error):
-                        self._mark_recovery()
+            diagnostics.record(kind, outcome, perf_counter() - started)
 
     def navigate(self, url):
 
         BrowserPolicy.validate(url)
+        self.diagnostics = RequestDiagnostics()
 
         if self._recovery_required:
             self.close()
@@ -229,6 +242,10 @@ class BrowserEngine:
         # Restrict this navigation to the explicitly requested host.
         self._revoke_scope()
         self.allowed_hosts = {parsed.hostname}
+        self._document_only = evidence_reading.get()
+        if self._document_only:
+            self._request_budget = RequestBudget(deadline=monotonic() + 25)
+            self._request_budget.MAX_REQUESTS = 4
 
         start = perf_counter()
 
@@ -237,6 +254,8 @@ class BrowserEngine:
             wait_until="domcontentloaded",
             timeout=30000
         )
+
+        self._request_budget.check_deadline()
 
         if response is None:
             raise RuntimeError("No HTTP response received.")
@@ -332,11 +351,23 @@ class BrowserEngine:
 
             if context is not None:
 
-                try:
-                    context.unroute_all(behavior="wait")
-                except PlaywrightError as error:
-                    if not self.is_closed_error(error):
-                        raise
+                # Authorization is revoked. Keep interception
+                # installed while existing handlers finish.
+                deadline = monotonic() + 2.0
+
+                while (
+                    self._active_requests > 0
+                    and monotonic() < deadline
+                ):
+                    try:
+                        pages = context.pages
+                        if not pages:
+                            break
+                        pages[0].wait_for_timeout(25)
+                    except PlaywrightError as error:
+                        if not self.is_closed_error(error):
+                            raise
+                        break
 
                 try:
                     context.close()
@@ -368,4 +399,4 @@ class BrowserEngine:
                         flush=True
                     )
 
-            self._recovery_required = False
+        self._recovery_required = False

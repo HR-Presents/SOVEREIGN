@@ -1,4 +1,4 @@
-﻿from dataclasses import dataclass
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from sovereign.commands import Command, CommandRouter

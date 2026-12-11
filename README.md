@@ -19,8 +19,9 @@ SOVEREIGN is a Windows-first, voice-first intelligence environment designed for 
 | Browser | Navigation, observation and experimental evidence-indexed research |
 | Engineering | Code generation, isolated execution, behavioral tests and bounded repair |
 | Memory | Local SQLite preferences and optional conversation history |
-| Native frontend | Planned integration; not yet connected |
-| Hands-free activation and interruption | Pending |
+| Native frontend | Windows Tauri debug build verified against the real backend. A live spoken question and tray menu interaction remain acceptance checks. |
+| Voice controls | Explicit microphone activation and mute, with cooperative interruption in IPC |
+| Runtime communication | Private, versioned native IPC for voice, chat, memory and scoped tasks |
 | Installer | Pending |
 
 ## Architecture
@@ -41,24 +42,25 @@ flowchart TD
     E --> O
 ```
 
-Logical component view; not a claim that a unified autonomous engine already exists.
+The terminal interface retains specialized services. The native IPC worker serializes supported turns and publishes task progress and verification.
 
 ## Development
 
-See [installation](docs/INSTALLATION.md) for dependencies and model prerequisites. The current interface is terminal-driven.
+See the [development guide](docs/DEVELOPMENT_GUIDE.md) for terminal and desktop development. Runtime and model prerequisites are listed in the [installation guide](docs/INSTALLATION.md).
 
 ```powershell
 .\.venv\Scripts\python.exe -m sovereign.main
 .\.venv\Scripts\python.exe -m unittest discover -s tests -q
 ```
 
-Baseline `3921d8d`: 239 automated tests passed. This does not establish production readiness or independent security assurance.
-
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
-- [Backend status](docs/BACKEND_STATUS.md)
+- [Product status](docs/PRODUCT_STATUS.md)
 - [Frontend integration](docs/FRONTEND_INTEGRATION.md)
+- [Local IPC contract](docs/API_CONTRACT.md)
+- [Performance report](docs/PERFORMANCE_REPORT.md)
+- [Release checklist](docs/RELEASE_CHECKLIST.md)
 - [Security](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)

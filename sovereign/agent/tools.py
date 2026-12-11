@@ -62,6 +62,8 @@ class ToolRegistry:
                 if key == "text" and name in {
                     "save_document", "write_notepad"
                 }
+                else 4096
+                if key == "url" and name == "browser_navigate"
                 else 200
             )
 
@@ -219,10 +221,64 @@ def verify_result(name, result):
     if name == "write_notepad":
         return result.get("content_verified") is True
 
+    if name in {"browser_navigate", "browser_observe"}:
+        from sovereign.browser.policy import BrowserPolicy
+
+        try:
+            BrowserPolicy.validate(result.get("url"))
+        except (ValueError, PermissionError, TypeError):
+            return False
+
+        if not (
+            result.get("content_available") is True
+            and isinstance(result.get("text"), str)
+            and bool(result["text"].strip())
+            and isinstance(result.get("title"), str)
+        ):
+            return False
+
+        if name == "browser_navigate":
+            return (
+                result.get("navigation_verified") is True
+                and type(result.get("http_status")) is int
+                and 200 <= result["http_status"] < 300
+            )
+
+        return True
+
+    if name == "browser_close":
+        return result.get("closed") is True
+
     return False
 
 
 def create_registry():
+
+    # One lazy browser service per registry.
+    browser_service = None
+
+    def browser():
+        nonlocal browser_service
+
+        if browser_service is None:
+            from sovereign.browser.service import BrowserService
+            browser_service = BrowserService()
+
+        return browser_service
+
+    def navigate(url):
+        from sovereign.browser.policy import BrowserPolicy
+
+        BrowserPolicy.validate(url)
+
+        return browser().execute(("navigate", url))
+
+    def observe():
+        return browser().execute(("observe", None))
+
+    def close():
+        return browser().execute(("close", None))
+
     registry = ToolRegistry()
 
     registry.register(Tool(
@@ -280,6 +336,30 @@ def create_registry():
         ("text",),
         True,
         write_notepad,
+    ))
+
+    registry.register(Tool(
+        "browser_navigate",
+        "Navigate to an explicitly authorized public HTTPS URL.",
+        ("url",),
+        True,
+        navigate,
+    ))
+
+    registry.register(Tool(
+        "browser_observe",
+        "Read the current authorized browser page.",
+        (),
+        True,
+        observe,
+    ))
+
+    registry.register(Tool(
+        "browser_close",
+        "Close the managed browser session.",
+        (),
+        True,
+        close,
     ))
 
     return registry

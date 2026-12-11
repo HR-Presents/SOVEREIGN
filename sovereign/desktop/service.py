@@ -1,4 +1,4 @@
-﻿from sovereign.agent.policy import (
+from sovereign.agent.policy import (
     parse_desktop_command,
     authorize_action
 )

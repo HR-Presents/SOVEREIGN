@@ -77,9 +77,11 @@ class SentenceBuffer:
 
 class StreamingVoice:
 
-    def __init__(self, synthesis):
+    def __init__(self, synthesis, *, should_stop=None, on_playback=None):
 
         self.synthesis = synthesis
+        self.should_stop = should_stop
+        self.on_playback = on_playback
 
         self.queue = Queue(maxsize=4)
         self.cancelled = Event()
@@ -121,7 +123,7 @@ class StreamingVoice:
         if not text.strip():
             return
 
-        while not self.cancelled.is_set():
+        while not self.stopping():
 
             if self.error is not None:
                 raise RuntimeError(
@@ -137,11 +139,16 @@ class StreamingVoice:
 
         raise RuntimeError("Voice pipeline cancelled.")
 
+    def stopping(self):
+        return self.cancelled.is_set() or (
+            self.should_stop is not None and self.should_stop()
+        )
+
     def _run(self):
 
         try:
 
-            while not self.cancelled.is_set():
+            while not self.stopping():
 
                 try:
                     text = self.queue.get(timeout=0.1)
@@ -153,7 +160,7 @@ class StreamingVoice:
 
                     continue
 
-                if self.cancelled.is_set():
+                if self.stopping():
                     break
 
                 started = perf_counter()
@@ -164,7 +171,7 @@ class StreamingVoice:
                     perf_counter() - started
                 )
 
-                if self.cancelled.is_set():
+                if self.stopping():
                     break
 
                 if samples is None or len(samples) == 0:
@@ -192,12 +199,14 @@ class StreamingVoice:
                     ).reshape(-1, 1)
 
                     block_size = max(1, int(rate * 0.05))
+                    if self.on_playback is not None and not self.stopping():
+                        self.on_playback()
 
                     for offset in range(
                         0, len(audio), block_size
                     ):
 
-                        if self.cancelled.is_set():
+                        if self.stopping():
                             stream.abort()
                             break
 
@@ -205,7 +214,7 @@ class StreamingVoice:
                             audio[offset:offset + block_size]
                         )
 
-                if not self.cancelled.is_set():
+                if not self.stopping():
 
                     self.audio_seconds += len(samples) / rate
                     self.segments += 1

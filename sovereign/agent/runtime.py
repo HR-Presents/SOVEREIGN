@@ -5,7 +5,7 @@ from sovereign.agent.scope import resolve_scope
 from sovereign.agent.cli import scoped_callbacks
 
 
-def execute_scoped(runtime, instruction):
+def execute_scoped(runtime, instruction, **execution_controls):
     """Execute only independently resolved user instructions."""
 
     scope = resolve_scope(instruction)
@@ -22,6 +22,7 @@ def execute_scoped(runtime, instruction):
         instruction,
         approve_plan=approve_plan,
         approve=approve_action,
+        **execution_controls,
     )
 
 
@@ -131,6 +132,21 @@ def summarize_result(result):
     record = records[0]
     tool = record.get("tool")
     evidence = record.get("evidence", {})
+
+    if tool == "browser_navigate":
+        return (
+            f"Opened {evidence['title'] or evidence['url']}. "
+            "Navigation and page content verified."
+        )
+
+    if tool == "browser_observe":
+        return (
+            f"Read {evidence['title'] or evidence['url']}. "
+            "Page content is available in the task evidence."
+        )
+
+    if tool == "browser_close":
+        return "The managed browser session is closed."
 
     if tool == "open_app":
         return f"{evidence['application']} is open and verified."

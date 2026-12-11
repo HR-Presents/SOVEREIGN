@@ -14,7 +14,12 @@ class CapabilityTests(unittest.TestCase):
             item["name"]
             for item in create_registry().describe()
         }
-        self.assertEqual(len(names), 7)
+        self.assertEqual(len(names), 10)
+        self.assertTrue({
+            "browser_navigate",
+            "browser_observe",
+            "browser_close",
+        }.issubset(names))
         self.assertIn("control_window", names)
         self.assertIn("save_document", names)
         self.assertIn("write_notepad", names)

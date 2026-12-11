@@ -40,9 +40,26 @@ class AutonomousAgent:
 
             file.write(json.dumps(event) + "\n")
 
-    def run(self, instruction, approve_plan=None, approve=None):
+    def run(
+        self, instruction, approve_plan=None, approve=None, *,
+        stop_reason=None, progress=None,
+    ):
 
         task_id = uuid4().hex
+        results = []
+
+        def report(state, **payload):
+            if progress is not None:
+                progress(state, payload)
+
+        def stopped():
+            status = stop_reason() if stop_reason is not None else None
+            if status is None:
+                return None
+            self.audit({
+                "task_id": task_id, "event": "task_finished", "status": status,
+            })
+            return {"task_id": task_id, "status": status, "results": results}
 
         self.audit({
             "task_id": task_id,
@@ -51,9 +68,16 @@ class AutonomousAgent:
 
         try:
 
+            report("planning")
+            if interruption := stopped():
+                return interruption
+
             plan = self.planner.plan(instruction)
 
             self.planner.validate(plan)
+
+            if interruption := stopped():
+                return interruption
 
             if not plan["steps"]:
 
@@ -90,6 +114,8 @@ class AutonomousAgent:
                 approve_plan is None
                 or approve_plan(deepcopy(authorized_plan)) is not True
             ):
+                if interruption := stopped():
+                    return interruption
 
                 self.audit({
                     "task_id": task_id,
@@ -107,7 +133,7 @@ class AutonomousAgent:
             self.audit({
                 "task_id": task_id,
                 "event": "planning_failed",
-                "error": str(error),
+                "error_type": type(error).__name__,
             })
 
             return {
@@ -118,7 +144,6 @@ class AutonomousAgent:
             }
 
         plan = authorized_plan
-        results = []
 
         for index, step in enumerate(plan["steps"]):
 
@@ -126,6 +151,9 @@ class AutonomousAgent:
             arguments = deepcopy(step["arguments"])
 
             def scoped_approval(requested_name, requested_arguments):
+                if stop_reason is not None and stop_reason() is not None:
+                    return False
+
                 if requested_name != name:
                     return False
 
@@ -142,13 +170,19 @@ class AutonomousAgent:
 
             try:
 
+                report("executing", step=index + 1, tool=name, total=len(plan["steps"]))
+                if interruption := stopped():
+                    return interruption
+
                 self.audit({
                     "task_id": task_id,
                     "event": "step_started",
                     "step": index + 1,
                     "tool": name,
-                    "arguments": arguments,
                 })
+
+                if interruption := stopped():
+                    return interruption
 
                 result = self.registry.execute(
                     name,
@@ -156,6 +190,7 @@ class AutonomousAgent:
                     approve=scoped_approval,
                 )
 
+                report("verifying", step=index + 1, tool=name, total=len(plan["steps"]))
                 record = {
                     "step": index + 1,
                     "tool": name,
@@ -172,8 +207,14 @@ class AutonomousAgent:
                 self.audit({
                     "task_id": task_id,
                     "event": "step_result",
-                    **record,
+                    "step": record["step"],
+                    "tool": name,
+                    "status": record["status"],
                 })
+                report("step_result", step=index + 1, tool=name, status=record["status"])
+
+                if interruption := stopped():
+                    return interruption
 
                 if record["status"] == "unverified":
 
@@ -209,8 +250,14 @@ class AutonomousAgent:
                 self.audit({
                     "task_id": task_id,
                     "event": "step_failed",
-                    **record,
+                    "step": record["step"],
+                    "tool": name,
+                    "status": status,
+                    "error_type": type(error).__name__,
                 })
+                report("step_result", step=index + 1, tool=name, status=status)
+                if interruption := stopped():
+                    return interruption
 
                 return {
                     "task_id": task_id,

@@ -1,4 +1,5 @@
-﻿from dataclasses import dataclass
+from dataclasses import dataclass
+from os import environ
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,4 +42,14 @@ class Settings:
     log_directory: Path = ROOT / "logs"
 
 
-settings = Settings()
+def load_settings():
+    development_state = environ.get("SOVEREIGN_DEV_STATE_DIR")
+    if not development_state:
+        return Settings()
+    root = Path(development_state)
+    if not root.is_absolute():
+        raise ValueError("SOVEREIGN_DEV_STATE_DIR must be an absolute path.")
+    return Settings(data_directory=root / "data", log_directory=root / "logs")
+
+
+settings = load_settings()

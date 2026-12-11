@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 
 from sovereign.browser.policy import BrowserPolicy
 from sovereign.browser.engine import BrowserEngine
+from sovereign.browser.transport import TransportResponse
 
 
 class BrowserSecurityTests(unittest.TestCase):
@@ -74,6 +75,7 @@ class RequestGuardTests(unittest.TestCase):
 
     def setUp(self):
         self.engine = BrowserEngine()
+        self.engine.page = Mock()
         self.engine.allowed_hosts = {"example.com"}
 
         self.route = Mock()
@@ -81,8 +83,16 @@ class RequestGuardTests(unittest.TestCase):
         self.route.request.method = "GET"
         self.route.request.url = "https://example.com/"
 
-        self.response = self.route.fetch.return_value
-        self.response.status = 200
+        self.response = TransportResponse(
+            status=200,
+            headers=(("Content-Type", "text/html"),),
+            body=b"<html>Example</html>",
+            peer_ip="93.184.216.34"
+        )
+
+        self.transport = Mock()
+        self.transport.fetch.return_value = self.response
+        self.engine._gateway.transport = self.transport
 
         resolver = patch(
             "sovereign.browser.engine."
@@ -96,24 +106,35 @@ class RequestGuardTests(unittest.TestCase):
     def test_successful_request_fulfilled(self):
         self.engine.guard_request(self.route)
 
-        self.route.fetch.assert_called_once_with(
-            max_redirects=0,
-            max_retries=0,
-            timeout=15000
+        self.transport.fetch.assert_called_once_with(
+            "https://example.com/",
+            "GET"
         )
 
         self.route.fulfill.assert_called_once_with(
-            response=self.response
+            status=200,
+            headers={
+                "content-type": "text/html",
+                "cache-control": "no-store"
+            },
+            body=b"<html>Example</html>"
         )
 
         self.route.continue_.assert_not_called()
-        self.response.dispose.assert_called_once()
+        self.route.fetch.assert_not_called()
 
     def test_redirects_blocked(self):
         for status in (301, 302, 303, 307, 308):
             with self.subTest(status=status):
                 self.route.reset_mock()
-                self.response.status = status
+                self.transport.fetch.return_value = (
+                    TransportResponse(
+                        status=status,
+                        headers=(),
+                        body=b"",
+                        peer_ip="93.184.216.34"
+                    )
+                )
 
                 self.engine.guard_request(self.route)
 
@@ -128,6 +149,7 @@ class RequestGuardTests(unittest.TestCase):
 
         self.engine.guard_request(self.route)
 
+        self.transport.fetch.assert_not_called()
         self.route.fetch.assert_not_called()
         self.route.abort.assert_called_once()
 
@@ -136,21 +158,31 @@ class RequestGuardTests(unittest.TestCase):
 
         self.engine.guard_request(self.route)
 
+        self.transport.fetch.assert_not_called()
         self.route.fetch.assert_not_called()
         self.route.abort.assert_called_once()
 
-    def test_private_dns_denied_before_fetch(self):
+    def test_private_dns_denied_before_connection(self):
+        from sovereign.browser.transport import SecureTransport
+
+        self.engine._gateway.transport = SecureTransport()
+
         self.resolver.side_effect = PermissionError(
             "Private destination"
         )
 
-        self.engine.guard_request(self.route)
+        with patch(
+            "sovereign.browser.transport.PinnedHTTPSConnection"
+        ) as connector:
+            self.engine.guard_request(self.route)
+            connector.assert_not_called()
 
         self.route.fetch.assert_not_called()
+        self.route.fulfill.assert_not_called()
         self.route.abort.assert_called_once()
 
     def test_fetch_failure_fails_closed(self):
-        self.route.fetch.side_effect = RuntimeError(
+        self.transport.fetch.side_effect = RuntimeError(
             "Network unavailable"
         )
 
