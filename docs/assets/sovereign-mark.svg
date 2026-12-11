@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-labelledby="title">
+  <title id="title">SOVEREIGN stacked blue sigil</title>
+  <rect x="4" y="4" width="152" height="152" rx="30" fill="#080b10" stroke="#26384d" stroke-width="2"/>
+  <path d="M39 57l53-27v48l-53 27z" fill="#07182d" stroke="#a6dfff" stroke-width="2.5"/>
+  <path d="M53 67l53-27v48l-53 27z" fill="#07182d" fill-opacity=".58" stroke="#38a8ff" stroke-width="2.5"/>
+  <path d="M67 77l53-27v48l-53 27z" fill="#07182d" fill-opacity=".38" stroke="#1677ff" stroke-width="2.5"/>
+</svg>
