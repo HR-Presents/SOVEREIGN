@@ -7,7 +7,7 @@ from sovereign.intelligence.response import (
 )
 from sovereign.intelligence.transport import build_local_opener
 
-MODELS={'research':'qwen3.5:4b','planning':'qwen3.5:4b','routine':'qwen3.5:2b','research_fast':'qwen3.5:2b','browser_planning':'qwen3.5:2b'}
+MODELS={'research':'qwen3.5:2b','planning':'qwen3.5:2b','routine':'qwen3.5:2b','research_fast':'qwen3.5:2b','browser_planning':'qwen3.5:2b'}
 
 def ask(workload, system, data, schema, *, deadline, should_stop=None):
     payload={'model':MODELS[workload],'stream':False,'think':False,'format':schema,'keep_alive':'2m','options':{'temperature':0,'num_ctx':4096 if workload in ('research_fast','browser_planning') else 8192,'num_predict':384 if workload=='browser_planning' else 128,'num_thread':6,'num_gpu':0},'messages':[{'role':'system','content':system},{'role':'user','content':json.dumps(data,ensure_ascii=False)}]}

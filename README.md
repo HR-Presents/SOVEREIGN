@@ -24,6 +24,20 @@ SOVEREIGN is a Windows-first, voice-first intelligence environment designed for 
 | Runtime communication | Private, versioned native IPC for voice, chat, memory and scoped tasks |
 | Installer | Pending |
 
+## Hardware compatibility
+
+SOVEREIGN uses CPU-only local intelligence through Ollama
+and Qwen 3.5 2B. A dedicated GPU and paid inference APIs
+are not required for the tested intelligence workloads.
+
+Inference thread allocation adapts to detected CPU cores.
+Context capacity adapts to installed and available RAM.
+Workloads with insufficient context capacity are rejected
+rather than silently reducing their generation budget.
+
+Performance on lower-specification machines remains
+subject to acceptance testing.
+
 ## Architecture
 
 ```mermaid

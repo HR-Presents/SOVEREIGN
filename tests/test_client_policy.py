@@ -6,6 +6,22 @@ from sovereign.intelligence.client_policy import (
 
 class ClientPolicyTests(unittest.TestCase):
 
+    @classmethod
+    def setUpClass(cls):
+        from unittest.mock import patch
+
+        for name, value in [
+            ("get_cpu_threads", 6),
+            ("get_context_limit", 8192),
+        ]:
+            fixture = patch(
+                "sovereign.intelligence.client_policy." + name,
+                return_value=value,
+            )
+            fixture.start()
+            cls.addClassCleanup(fixture.stop)
+
+
     def test_cpu(self):
         self.assertEqual(apply_client_policy({}, "conversation")["options"]["num_gpu"], 0)
 

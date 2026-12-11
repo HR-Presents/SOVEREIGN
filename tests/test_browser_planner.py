@@ -10,6 +10,22 @@ from sovereign.intelligence.client_policy import apply_client_policy
 
 class BrowserPlannerTests(unittest.TestCase):
 
+    @classmethod
+    def setUpClass(cls):
+        from unittest.mock import patch
+
+        for name, value in [
+            ("get_cpu_threads", 6),
+            ("get_context_limit", 8192),
+        ]:
+            fixture = patch(
+                "sovereign.intelligence.client_policy." + name,
+                return_value=value,
+            )
+            fixture.start()
+            cls.addClassCleanup(fixture.stop)
+
+
     def setUp(self):
 
         self.planner = BrowserActionPlanner()

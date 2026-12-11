@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import patch
 
 from sovereign.intelligence.client_policy import (
@@ -8,6 +8,20 @@ from sovereign.intelligence.client_policy import (
 
 
 class SpecializedInferenceTests(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        for name, value in [
+            ("get_cpu_threads", 6),
+            ("get_context_limit", 8192),
+        ]:
+            fixture = patch(
+                "sovereign.intelligence.client_policy." + name,
+                return_value=value,
+            )
+            fixture.start()
+            cls.addClassCleanup(fixture.stop)
+
 
     def setUp(self):
         self.payload = {
@@ -33,7 +47,7 @@ class SpecializedInferenceTests(unittest.TestCase):
         self.assertEqual(result, self.payload)
         self.assertIsNot(result, self.payload)
 
-    def test_compatibility_preserves_4b(self):
+    def test_compatibility_overrides_4b(self):
         self.payload["model"] = "qwen3.5:4b"
 
         with patch.dict("os.environ", {
@@ -41,22 +55,29 @@ class SpecializedInferenceTests(unittest.TestCase):
         }):
             result = apply_specialized_policy(self.payload)
 
-        self.assertEqual(result["model"], "qwen3.5:4b")
+        self.assertEqual(result["model"], "qwen3.5:2b")
 
-    def test_accelerated_model(self):
+    def test_accelerated_profile_rejected(self):
         with patch.dict("os.environ", {
             PROFILE_ENV: "accelerated",
         }):
-            result = apply_specialized_policy(self.payload)
+            with self.assertRaises(ValueError):
+                apply_specialized_policy(self.payload)
 
-        self.assertEqual(result["model"], "qwen3.5:4b")
-        self.assertEqual(result["keep_alive"], "5m")
-        self.assertNotIn("num_gpu", result["options"])
-        self.assertNotIn("num_thread", result["options"])
+    def test_specialized_cpu_enforcement(self):
+        self.payload["options"]["num_gpu"] = 99
+        self.payload["options"]["num_thread"] = 24
+
+        result = apply_specialized_policy(self.payload)
+
+        self.assertEqual(result["model"], "qwen3.5:2b")
+        self.assertEqual(result["options"]["num_gpu"], 0)
+        self.assertEqual(result["options"]["num_thread"], 6)
+        self.assertEqual(self.payload["options"]["num_gpu"], 99)
 
     def test_specialized_limits_preserved(self):
         with patch.dict("os.environ", {
-            PROFILE_ENV: "accelerated",
+            PROFILE_ENV: "compatibility",
         }):
             result = apply_specialized_policy(self.payload)
 
@@ -68,7 +89,7 @@ class SpecializedInferenceTests(unittest.TestCase):
 
     def test_original_payload_unchanged(self):
         with patch.dict("os.environ", {
-            PROFILE_ENV: "accelerated",
+            PROFILE_ENV: "compatibility",
         }):
             apply_specialized_policy(self.payload)
 

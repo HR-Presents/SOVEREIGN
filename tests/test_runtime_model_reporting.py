@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import patch
 
 from sovereign.intelligence.client_policy import (
@@ -19,17 +19,15 @@ class RuntimeModelReportingTests(unittest.TestCase):
                 "qwen3.5:2b",
             )
 
-    def test_accelerated_model(self):
+    def test_accelerated_profile_rejected(self):
         with patch.dict("os.environ", {
             PROFILE_ENV: "accelerated",
         }):
-            self.assertEqual(
-                get_primary_model(),
-                "qwen3.5:4b",
-            )
+            with self.assertRaises(ValueError):
+                get_primary_model()
 
     def test_reporting_matches_policy(self):
-        for profile in ("compatibility", "accelerated"):
+        for profile in ("compatibility", " COMPATIBILITY "):
             with patch.dict("os.environ", {
                 PROFILE_ENV: profile,
             }):

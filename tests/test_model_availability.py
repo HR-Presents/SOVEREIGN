@@ -1,4 +1,4 @@
-﻿import json
+import json
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -30,27 +30,21 @@ class ModelAvailabilityTests(unittest.TestCase):
 
         self.assertEqual(result["status"], expected)
 
-        expected_model = (
-            "qwen3.5:4b"
-            if profile == "accelerated"
-            else "qwen3.5:2b"
-        )
-
-        self.assertEqual(result["name"], expected_model)
+        self.assertEqual(result["name"], "qwen3.5:2b")
 
     def test_compatibility_installed(self):
         self.check_models(
             "compatibility", ["qwen3.5:2b"], "installed"
         )
 
-    def test_accelerated_installed(self):
+    def test_multiple_models_installed(self):
         self.check_models(
-            "accelerated", ["qwen3.5:4b"], "installed"
+            "compatibility", ["qwen3.5:4b", "qwen3.5:2b"], "installed"
         )
 
-    def test_accelerated_missing(self):
+    def test_unrelated_model_only(self):
         self.check_models(
-            "accelerated", ["qwen3.5:2b"], "missing"
+            "compatibility", ["unrelated-model"], "missing"
         )
 
     def test_compatibility_missing(self):
@@ -60,7 +54,7 @@ class ModelAvailabilityTests(unittest.TestCase):
 
     def test_empty_inventory(self):
         self.check_models(
-            "accelerated", [], "missing"
+            "compatibility", [], "missing"
         )
 
     def test_service_unavailable(self):
