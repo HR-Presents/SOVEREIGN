@@ -66,3 +66,7 @@ Baseline `3921d8d`: 239 automated tests passed. This does not establish producti
 ## Ownership and licensing
 
 Developed by HR-Presents. Project licensing remains undecided; public source availability is not an open-source license. Third-party components retain their respective licenses.
+
+## Frontend
+
+See [frontend setup](frontend/README.md) for the local Intelligence Interface, Windows setup, and tests.
