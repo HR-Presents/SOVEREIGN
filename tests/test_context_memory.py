@@ -1,4 +1,5 @@
 
+import io
 import json
 import tempfile
 import unittest
@@ -151,13 +152,17 @@ class ContextMemoryTests(unittest.TestCase):
 
         response = MagicMock()
 
-        response.__enter__.return_value = [
+        response.__enter__.return_value = io.BytesIO(
             json.dumps({
                 "message": {"content": "VS Code."},
                 "done": False
-            }).encode(),
-            b'{"done": true}'
-        ]
+            }).encode("utf-8") + b"\n" +
+            json.dumps({
+                "message": {"content": ""},
+                "done": True,
+                "done_reason": "stop"
+            }).encode("utf-8") + b"\n"
+        )
 
         engine.opener = MagicMock()
         engine.opener.open.return_value = response

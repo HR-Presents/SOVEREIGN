@@ -173,7 +173,11 @@ class Sovereign:
 
             print("\n=== SOVEREIGN RUNTIME STATUS ===")
             print(f"Version: {settings.version}")
-            print(f"Intelligence: {settings.llm_model}")
+            from sovereign.intelligence.client_policy import (
+                get_primary_model, get_inference_profile,
+            )
+            print(f"Intelligence: {get_primary_model()}")
+            print(f"Inference profile: {get_inference_profile()}")
             print(f"Recognition: Whisper {settings.whisper_model}")
             print(f"Voice: {settings.voice_name}")
             print("Listening: Dynamic speech detection")

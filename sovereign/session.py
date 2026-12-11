@@ -48,7 +48,9 @@ class RuntimeSession:
 
     def models(self):
         endpoint = urlsplit(settings.ollama_url)
-        ollama = {"name": settings.llm_model, "status": "unavailable"}
+        from sovereign.intelligence.client_policy import get_primary_model
+        primary_model = get_primary_model()
+        ollama = {"name": primary_model, "status": "unavailable"}
         if endpoint.scheme == "http" and endpoint.hostname in {"127.0.0.1", "::1"}:
             try:
                 with closing(http.client.HTTPConnection(
@@ -66,7 +68,7 @@ class RuntimeSession:
                                     if isinstance(model, dict) and isinstance(model.get("name"), str)
                                 }
                                 ollama["status"] = (
-                                    "installed" if settings.llm_model in names else "missing"
+                                    "installed" if primary_model in names else "missing"
                                 )
             except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
                 pass

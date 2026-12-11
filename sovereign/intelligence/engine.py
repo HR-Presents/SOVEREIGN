@@ -5,6 +5,8 @@ from sovereign.memory.context import ContextMemory
 
 from sovereign.config import settings
 from sovereign.intelligence.client_policy import apply_client_policy
+from sovereign.intelligence.transport import build_local_opener
+from sovereign.intelligence.streaming import iter_events
 
 
 SYSTEM_PROMPT = """
@@ -87,10 +89,7 @@ class IntelligenceEngine:
             )
 
             self.memory = None
-        self.opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}),
-            LocalModelRedirectHandler(),
-        )
+        self.opener = build_local_opener()
 
     def stream(self, message: str) -> Iterator[str]:
         message = message.strip()
@@ -167,22 +166,14 @@ class IntelligenceEngine:
             timeout=settings.llm_timeout
         ) as response:
 
-            for line in response:
-                if not line.strip():
-                    continue
-
-                event = json.loads(line)
-
-                if event.get("error"):
-                    raise RuntimeError(event["error"])
-
-                content = event.get("message", {}).get("content", "")
+            for event in iter_events(response):
+                content = event["message"]["content"]
 
                 if content:
                     response_parts.append(content)
                     yield content
 
-                if event.get("done"):
+                if event["done"] is True:
                     completed = True
                     break
 

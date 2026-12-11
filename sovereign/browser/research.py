@@ -1,6 +1,9 @@
 import json
 import re
 import urllib.request
+from sovereign.intelligence.transport import build_local_opener
+from sovereign.intelligence.streaming import iter_events
+from sovereign.intelligence.response import decode_object
 
 from sovereign.config import settings
 from sovereign.intelligence.client_policy import apply_client_policy
@@ -41,9 +44,7 @@ class ResearchEngine:
 
         self.browser = browser
 
-        self.opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({})
-        )
+        self.opener = build_local_opener()
 
     def collect(self, urls):
 
@@ -219,21 +220,14 @@ class ResearchEngine:
 
         with self.opener.open(request, timeout=60) as response:
 
-            for line in response:
+            for item in iter_events(response):
 
-                if perf_counter() - start > 90:
+                if perf_counter() - start > self.RESEARCH_TIMEOUT:
                     raise TimeoutError(
                         "Research analysis deadline exceeded."
                     )
 
-                item = json.loads(line)
-
-                if item.get("error"):
-                    raise RuntimeError(item["error"])
-
-                content = item.get("message", {}).get(
-                    "content", ""
-                )
+                content = item["message"]["content"]
 
                 if content:
 
@@ -256,10 +250,13 @@ class ResearchEngine:
                     final = item
                     break
 
-        if final is None or final.get("done_reason") == "length":
+        if final is None or final.get("done_reason") != "stop":
             raise RuntimeError("Incomplete research analysis.")
 
-        selection = json.loads("".join(parts))
+        selection = decode_object("".join(parts).encode("utf-8"), limit=16000)
+
+        if set(selection) != {"passage", "claim"}:
+            raise ValueError("Invalid research selection fields.")
 
         passage_id = selection.get("passage")
         claim = selection.get("claim")
@@ -277,6 +274,7 @@ class ResearchEngine:
             or not isinstance(claim, str)
             or not claim.strip()
             or len(claim) > 300
+            or len(claim.split()) > 20
         ):
             return {
                 "findings": [],

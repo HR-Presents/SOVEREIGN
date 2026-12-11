@@ -6,6 +6,10 @@ import unicodedata
 import urllib.request
 
 from sovereign.browser.policy import BrowserPolicy
+from sovereign.intelligence.transport import build_local_opener
+from sovereign.intelligence.response import (
+    decode_object, completed_content,
+)
 
 
 MAX_EVIDENCE = 16000
@@ -263,10 +267,7 @@ class EvidenceReasoner:
 
     def __init__(self):
 
-        self.opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}),
-            NoRedirect()
-        )
+        self.opener = build_local_opener()
 
     def candidates(self, question, original):
         return select_passages(question, original, quality_only=True)
@@ -343,6 +344,10 @@ class EvidenceReasoner:
             ]
         }
 
+        from sovereign.intelligence.client_policy import apply_specialized_policy
+
+        payload = apply_specialized_policy(payload)
+
         request = urllib.request.Request(
             "http://127.0.0.1:11434/api/chat",
             data=json.dumps(
@@ -359,9 +364,8 @@ class EvidenceReasoner:
         if len(raw) > MAX_RESPONSE:
             raise ValueError("Model response too large.")
 
-        response = json.loads(
-            raw,
-            object_pairs_hook=unique_object
+        response = decode_object(
+            raw, limit=MAX_RESPONSE
         )
 
         if (
@@ -370,9 +374,9 @@ class EvidenceReasoner:
         ):
             raise ValueError("Incomplete model response.")
 
-        selection = json.loads(
-            response["message"]["content"],
-            object_pairs_hook=unique_object
+        selection = decode_object(
+            completed_content(response).encode("utf-8"),
+            limit=MAX_RESPONSE,
         )
 
         selected = validate_selection(

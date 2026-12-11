@@ -1,5 +1,9 @@
 import json
 import urllib.request
+from sovereign.intelligence.transport import build_local_opener
+from sovereign.intelligence.response import (
+    read_object, decode_object, completed_content,
+)
 
 from sovereign.config import settings
 from sovereign.intelligence.client_policy import apply_client_policy
@@ -91,9 +95,7 @@ class TaskPlanner:
     def __init__(self, registry):
         self.registry = registry
 
-        self.opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({})
-        )
+        self.opener = build_local_opener()
 
     def plan(self, instruction):
 
@@ -170,7 +172,7 @@ class TaskPlanner:
             timeout=settings.llm_timeout,
         ) as response:
 
-            result = json.load(response)
+            result = read_object(response)
 
         if result.get("error"):
             raise RuntimeError(result["error"])
@@ -181,9 +183,9 @@ class TaskPlanner:
         if result.get("done_reason") == "length":
             raise RuntimeError("Truncated model response.")
 
-        content = result["message"]["content"]
+        content = completed_content(result)
 
-        plan = json.loads(content)
+        plan = decode_object(content.encode("utf-8"))
 
         self.validate(plan)
 

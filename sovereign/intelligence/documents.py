@@ -1,5 +1,9 @@
 import json
 import urllib.request
+from sovereign.intelligence.transport import build_local_opener
+from sovereign.intelligence.response import (
+    read_object, completed_content,
+)
 
 from sovereign.config import settings
 from sovereign.intelligence.client_policy import apply_client_policy
@@ -8,9 +12,7 @@ from sovereign.intelligence.client_policy import apply_client_policy
 class DocumentIntelligence:
 
     def __init__(self):
-        self.opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({})
-        )
+        self.opener = build_local_opener()
 
     def generate(self, instruction):
 
@@ -65,7 +67,7 @@ class DocumentIntelligence:
             request,
             timeout=settings.llm_timeout
         ) as response:
-            result = json.load(response)
+            result = read_object(response)
 
         if result.get("error"):
             raise RuntimeError(result["error"])
@@ -76,7 +78,7 @@ class DocumentIntelligence:
         if result.get("done_reason") == "length":
             raise RuntimeError("Document generation exceeded token limit.")
 
-        text = result["message"]["content"].strip()
+        text = completed_content(result).strip()
 
         if not text or len(text) > 20000:
             raise RuntimeError("Invalid generated document.")

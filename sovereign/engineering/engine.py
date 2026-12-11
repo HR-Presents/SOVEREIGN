@@ -4,6 +4,10 @@ import json
 import os
 import re
 import urllib.request
+from sovereign.intelligence.transport import build_local_opener
+from sovereign.intelligence.response import (
+    read_object, decode_object, completed_content,
+)
 
 from sovereign.config import settings
 from sovereign.intelligence.client_policy import apply_client_policy
@@ -15,9 +19,7 @@ class EngineeringEngine:
 
     def __init__(self):
 
-        self.opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({})
-        )
+        self.opener = build_local_opener()
 
     @staticmethod
     def validate_filename(filename):
@@ -188,7 +190,7 @@ class EngineeringEngine:
             timeout=settings.llm_timeout
         ) as response:
 
-            result = json.load(response)
+            result = read_object(response)
 
         if result.get("error"):
             raise RuntimeError(result["error"])
@@ -199,8 +201,8 @@ class EngineeringEngine:
         if result.get("done_reason") == "length":
             raise RuntimeError("Generation limit reached.")
 
-        output = json.loads(
-            result["message"]["content"]
+        output = decode_object(
+            completed_content(result).encode("utf-8")
         )
 
         code = output["code"]

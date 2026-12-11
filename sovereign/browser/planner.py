@@ -2,6 +2,10 @@
 
 import json
 import urllib.request
+from sovereign.intelligence.transport import build_local_opener
+from sovereign.intelligence.response import (
+    decode_object, completed_content,
+)
 
 from copy import deepcopy
 from time import perf_counter
@@ -20,9 +24,7 @@ class BrowserActionPlanner:
     MAX_RESPONSE_BYTES = 65536
 
     def __init__(self):
-        self.opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({})
-        )
+        self.opener = build_local_opener()
 
     @classmethod
     def candidates(cls, snapshot, visited=()):
@@ -256,7 +258,9 @@ class BrowserActionPlanner:
         if len(raw) > self.MAX_RESPONSE_BYTES:
             raise RuntimeError("Model response exceeds budget.")
 
-        result = json.loads(raw)
+        result = decode_object(
+            raw, limit=self.MAX_RESPONSE_BYTES
+        )
 
         if result.get("error"):
             raise RuntimeError("Browser model returned an error.")
@@ -268,7 +272,10 @@ class BrowserActionPlanner:
             raise RuntimeError("Unexpected model termination.")
 
         decision = self.validate_decision(
-            json.loads(result["message"]["content"]),
+            decode_object(
+                completed_content(result).encode("utf-8"),
+                limit=self.MAX_RESPONSE_BYTES,
+            ),
             candidates,
         )
 
